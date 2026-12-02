@@ -4,9 +4,7 @@
 
 <h1 align="center">Wishi Files</h1>
 
-<p align="center">
-  <img src="images/store/banner-1-every-file.png" alt="Every file: the photo viewer, music player, file selection and storage screens" width="100%">
-</p>
+
 
 <br>
 
