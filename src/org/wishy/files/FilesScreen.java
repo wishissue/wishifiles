@@ -30,6 +30,8 @@ public class FilesScreen extends Screen {
     private final LinkedHashSet<File> sel = new LinkedHashSet<File>();
     private boolean searching, byPrio, busy;
     private int sortBy; private boolean desc, hidden; private int gen;
+    private File returnTo;   // the folder or file just opened, to focus again on the way back
+    private boolean fabShown, justBuilt;
     private UI.Page page; private ListView list; private LinearLayout header, crumbs; private HorizontalScrollView crumbScroll; private LinearLayout fab; private BaseAdapter adapter;
     private boolean curGrid; private int nCols = 1, gridPx, listPx; private boolean animNext = true;
     private String searchNote = "";
@@ -55,22 +57,24 @@ public class FilesScreen extends Screen {
         int g = UI.grow();
         LinearLayout c = UI.vbox(); c.setPadding(g, g, g, 0);
 
-        crumbScroll = new HorizontalScrollView(a); crumbScroll.setHorizontalScrollBarEnabled(false); crumbScroll.setClipChildren(false); crumbScroll.setClipToPadding(false);
-        crumbScroll.setPadding(UI.dp(2), UI.dp(4), UI.dp(2), UI.dp(4));
+        busy = false;
+        crumbScroll = new UI.SafeStrip();
+        crumbScroll.setPadding(g, UI.dp(6), g, UI.dp(6));
         crumbs = UI.hbox(); crumbScroll.addView(crumbs, new FrameLayout.LayoutParams(-2, -2));
-        c.addView(crumbScroll, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams cr = new LinearLayout.LayoutParams(-1, -2); cr.leftMargin = cr.rightMargin = -g;
+        c.addView(crumbScroll, cr);
 
         list = new ListView(a);
         list.setDivider(null); list.setDividerHeight(0);
         list.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         list.setVerticalScrollBarEnabled(false); list.setClipToPadding(false); list.setClipChildren(false); list.setOverScrollMode(View.OVER_SCROLL_NEVER);
         list.setItemsCanFocus(true);
-        list.setPadding(g, UI.dp(4), g, UI.dp(30));
-        list.setVerticalFadingEdgeEnabled(true); list.setFadingEdgeLength(UI.dp(26));
+        list.setPadding(g, g, g, UI.dp(30));
         header = UI.vbox();
         list.addHeaderView(header, null, false);
         View foot = new View(a); foot.setLayoutParams(new AbsListView.LayoutParams(1, UI.dp(96)));
         list.addFooterView(foot, null, false);
+        fabShown = false;
         adapter = new BaseAdapter() {
             @Override public int getCount() { return (items.size() + nCols - 1) / nCols; }
             @Override public Object getItem(int i) { return i; }
@@ -92,6 +96,7 @@ public class FilesScreen extends Screen {
         listPx = UI.dp(48);
         page.content(c);
         refresh();
+        justBuilt = true;
         return page.root;
     }
 
@@ -132,33 +137,40 @@ public class FilesScreen extends Screen {
         RowV() {
             super(a);
             setOrientation(HORIZONTAL); setGravity(Gravity.CENTER_VERTICAL); setClipChildren(false);
-            setPadding(UI.dp(12), UI.dp(9), UI.dp(14), UI.dp(9));
+            setPadding(UI.dp(16), UI.dp(12), UI.dp(16), UI.dp(12)); setMinimumHeight(UI.dp(72));
             tile = new FrameLayout(a);
-            iv = new Icons.IconView(a, Icons.FILE, 0); int p = UI.dp(10); iv.setPadding(p, p, p, p);
+            iv = new Icons.IconView(a, Icons.FILE, 0); int p = UI.dp(8); iv.setPadding(p, p, p, p);
             tile.addView(iv, new FrameLayout.LayoutParams(-1, -1));
             fg = new FolderGlyph(a); fg.setPadding(0, 0, 0, 0); tile.addView(fg, new FrameLayout.LayoutParams(-1, -1));
-            img = new ImageView(a); img.setScaleType(ImageView.ScaleType.CENTER_CROP); UI.roundClip(img, 15); tile.addView(img, new FrameLayout.LayoutParams(-1, -1));
-            addView(tile, new LinearLayout.LayoutParams(UI.dp(48), UI.dp(48)));
-            LinearLayout t = UI.vbox(); t.setPadding(UI.dp(14), 0, UI.dp(8), 0);
-            n = UI.tv("", 16, true, Theme.c(Theme.ON_SURF)); n.setSingleLine(true); n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-            m = UI.tv("", 12.5f, false, Theme.c(Theme.ON_SV)); m.setSingleLine(true); m.setPadding(0, UI.dp(3), 0, 0);
+            img = new ImageView(a); img.setScaleType(ImageView.ScaleType.CENTER_CROP); UI.roundClip(img, 12); tile.addView(img, new FrameLayout.LayoutParams(-1, -1));
+            addView(tile, new LinearLayout.LayoutParams(UI.dp(40), UI.dp(40)));
+            LinearLayout t = UI.vbox(); t.setPadding(UI.dp(16), 0, UI.dp(12), 0);
+            n = UI.tv("", 16, false, Theme.c(Theme.ON_SURF)); n.setSingleLine(true); n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            m = UI.tv("", 14, false, Theme.c(Theme.ON_SV)); m.setSingleLine(true); m.setPadding(0, UI.dp(4), 0, 0);
             t.addView(n); t.addView(m); addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
             tr = new Icons.IconView(a, Icons.CHEVRON, 0); addView(tr, new LinearLayout.LayoutParams(UI.dp(24), UI.dp(24)));
-            setBackground(UI.sel(Theme.c(Theme.CONT), 22));
             wire(this);
+        }
+        private int shaped = -1;
+        /** Position in the segmented list decides the corners; the background is only rebuilt when that changes. */
+        void position(int i, int n) {
+            int key = (i == 0 ? 1 : 0) | (i == n - 1 ? 2 : 0);
+            if (key == shaped) return;
+            shaped = key; UI.segment(this, i, n);
         }
         void bind(Entry e) {
             setTag(R.id.k_file, e);
             n.setText(e.title); m.setText(e.sub); m.setVisibility(e.sub == null || e.sub.length() == 0 ? View.GONE : View.VISIBLE);
             boolean fold = e.type == FileOps.T_FOLDER;
-            tile.setBackground(UI.rr(Theme.toneBg(e.color, 0.2f), 15));
-            iv.setVisibility(fold ? View.GONE : View.VISIBLE); iv.set(e.icon, e.color);
-            fg.setVisibility(fold ? View.VISIBLE : View.GONE); if (fold) { fg.set(e.color, -1); fg.setOpenNow(0); }
+            if (fold) tile.setBackground(null);
+            else tile.setBackground(UI.rr(Theme.containerOf(e.color), 20));
+            iv.setVisibility(fold ? View.GONE : View.VISIBLE); iv.set(e.icon, Theme.onFor(Theme.containerOf(e.color)));
+            fg.setVisibility(fold ? View.VISIBLE : View.GONE); if (fold) { fg.set(Theme.containerOf(e.color), -1); fg.setOpenNow(0); }
             preview(img, e, listPx);
             boolean on = sel.contains(e.f);
             setActivated(on);
             if (on) { tr.set(Icons.CHECKED, Theme.c(Theme.P)); tr.setVisibility(View.VISIBLE); }
-            else if (fold) { tr.set(Icons.CHEVRON, Theme.c(Theme.OUT)); tr.setVisibility(View.VISIBLE); }
+            else if (fold) { tr.set(Icons.CHEVRON, Theme.c(Theme.ON_SV)); tr.setVisibility(View.VISIBLE); }
             else tr.setVisibility(View.GONE);
         }
     }
@@ -169,7 +181,7 @@ public class FilesScreen extends Screen {
             super(a);
             setOrientation(VERTICAL); setClipChildren(false);
             setPadding(UI.dp(8), UI.dp(8), UI.dp(8), UI.dp(8));
-            setBackground(UI.sel(Theme.c(Theme.CONT), 24));
+            setBackground(UI.sel(Theme.c(Theme.CONT), 20));
             box = new Square(a);
             iv = new Icons.IconView(a, Icons.FILE, 0); int p = UI.dp(28); iv.setPadding(p, p, p, p);
             box.addView(iv, new FrameLayout.LayoutParams(-1, -1));
@@ -180,19 +192,21 @@ public class FilesScreen extends Screen {
             FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(UI.dp(28), UI.dp(28), Gravity.BOTTOM | Gravity.START); bl.setMargins(UI.dp(8), 0, 0, UI.dp(8)); box.addView(badge, bl);
             tick = new Icons.IconView(a, Icons.CHECKED, Theme.c(Theme.P)); tick.setBackground(UI.rr(Theme.c(Theme.ON_P), 14));
             FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(UI.dp(28), UI.dp(28), Gravity.TOP | Gravity.END); tl.setMargins(0, UI.dp(8), UI.dp(8), 0); box.addView(tick, tl);
-            UI.roundClip(box, 17);
+            UI.roundClip(box, 16);
             addView(box, new LinearLayout.LayoutParams(-1, -2));
-            n = UI.tv("", 13, true, Theme.c(Theme.ON_SURF)); n.setSingleLine(true); n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            n = UI.tv("", 14, true, Theme.c(Theme.ON_SURF)); n.setSingleLine(true); n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
             n.setPadding(UI.dp(4), UI.dp(8), UI.dp(4), 0);
-            m = UI.tv("", 11.5f, false, Theme.c(Theme.ON_SV)); m.setSingleLine(true); m.setPadding(UI.dp(4), UI.dp(2), UI.dp(4), UI.dp(2));
+            m = UI.tv("", 12, false, Theme.c(Theme.ON_SV)); m.setSingleLine(true); m.setPadding(UI.dp(4), UI.dp(2), UI.dp(4), UI.dp(2));
             addView(n); addView(m);
             wire(this);
         }
         void bind(Entry e) {
             setTag(R.id.k_file, e);
             n.setText(e.title); m.setText(e.type == FileOps.T_FOLDER ? "" : e.f.isFile() ? UI.size(e.f.length()) : "");
-            box.setBackground(UI.rr(Theme.toneBg(e.color, 0.2f), 0));
-            iv.set(e.icon, e.color);
+            int fill = Theme.containerOf(e.color);
+            box.setBackground(UI.rr(fill, 0));
+            iv.set(e.icon, Theme.onFor(fill));
+            fg.setVisibility(View.GONE);
             preview(img, e, gridPx);
             badge.setVisibility(e.type == FileOps.T_VIDEO ? View.VISIBLE : View.GONE);
             boolean on = sel.contains(e.f);
@@ -204,9 +218,10 @@ public class FilesScreen extends Screen {
         FrameLayout f; RowV r;
         if (v instanceof FrameLayout) { f = (FrameLayout) v; r = (RowV) f.getChildAt(0); }
         else {
-            f = new FrameLayout(a); f.setClipChildren(false); f.setPadding(0, 0, 0, UI.dp(7));   // ListView ignores margins, so the gap is padding
+            f = new FrameLayout(a); f.setClipChildren(false); f.setPadding(0, 0, 0, UI.dp(2));   // ListView ignores margins, so the gap is padding
             r = new RowV(); f.addView(r, new FrameLayout.LayoutParams(-1, -2));
         }
+        r.position(i, items.size());
         r.bind(items.get(i));
         return f;
     }
@@ -296,12 +311,35 @@ public class FilesScreen extends Screen {
         if (animNext) {
             animNext = false;
             list.setAlpha(0f); list.setTranslationY(UI.dp(12));
-            list.animate().alpha(1f).translationY(0).setDuration(260).setInterpolator(UI.EASE).start();
+            list.animate().alpha(1f).translationY(0).setStartDelay(0).setDuration(UI.SLOW).setInterpolator(UI.EASE).start();
         }
         list.post(new Runnable() { @Override public void run() { focusFirst(); } });
     }
 
     private void focusFirst() {
+        if (list.isInTouchMode()) return;
+        final File back = returnTo; returnTo = null;
+        if (back != null) {
+            Tiles.Tile t = tiles.get(back);
+            if (t != null && t.requestFocus()) return;
+            for (int i = 0; i < items.size(); i++) if (items.get(i).f.equals(back)) {
+                final int ix = i;
+                list.setSelectionFromTop(i / nCols + list.getHeaderViewsCount(), UI.dp(72));
+                list.post(new Runnable() { @Override public void run() { if (!focusEntry(list, back, ix)) focusAny(); } });
+                return;
+            }
+        }
+        focusAny();
+    }
+
+    private boolean focusEntry(View v, File f, int ix) {
+        Object o = v.getTag(R.id.k_file);
+        if (o instanceof Entry && ((Entry) o).f.equals(f) && v.isShown()) return v.requestFocus();
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (focusEntry(((ViewGroup) v).getChildAt(i), f, ix)) return true;
+        return false;
+    }
+
+    private void focusAny() {
         if (header.getChildCount() > 0) {
             ArrayList<View> f = new ArrayList<View>();
             header.addFocusables(f, View.FOCUS_DOWN, View.FOCUSABLES_ALL);
@@ -314,7 +352,7 @@ public class FilesScreen extends Screen {
     }
 
     // ------------------------------------------------------------------ header: folder tiles, labels, empty states
-    private TextView label(String s) { TextView t = UI.section(s); t.setPadding(UI.dp(8), UI.dp(14), 0, UI.dp(8)); return t; }
+    private TextView label(String s) { TextView t = UI.section(s); t.setPadding(UI.dp(8), UI.dp(16), 0, UI.dp(8)); return t; }
 
     private void buildHeader(File[] fs, boolean denied) {
         header.removeAllViews(); tiles.clear();
@@ -349,8 +387,9 @@ public class FilesScreen extends Screen {
         t.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
             if (!sel.isEmpty() && !isRootTile(it)) { toggle(it.f); return; }
             if (picker != null && it.f.isFile()) return;
+            if (busy) return;
             if (t.folder != null) t.folder.openTo(1f);
-            t.postDelayed(new Runnable() { @Override public void run() { go(it.f, t, true); } }, 190);
+            t.postDelayed(new Runnable() { @Override public void run() { if (t.isAttachedToWindow()) go(it.f, t, true); } }, UI.MEDIUM);
         } });
         if (!isRootTile(it)) t.setOnLongClickListener(new View.OnLongClickListener() { @Override public boolean onLongClick(View x) { actions(e); return true; } });
         tiles.put(it.f, t);
@@ -363,24 +402,14 @@ public class FilesScreen extends Screen {
     private View emptyState() {
         LinearLayout l = UI.vbox(); l.setGravity(Gravity.CENTER_HORIZONTAL);
         l.setPadding(0, UI.dp(34), 0, UI.dp(10));
-        final FolderGlyph g = new FolderGlyph(a, Theme.over(Theme.c(Theme.P), Theme.c(Theme.ON_SV), 0.5f), 0);
+        final FolderGlyph g = new FolderGlyph(a, Theme.c(Theme.CONT_HIGHEST), 0);
         l.addView(g, new LinearLayout.LayoutParams(UI.dp(150), UI.dp(150)));
-        TextView t = UI.tv("This folder is empty", 21, true, Theme.c(Theme.ON_SURF)); t.setGravity(Gravity.CENTER); t.setPadding(0, UI.dp(10), 0, UI.dp(4)); l.addView(t);
+        TextView t = UI.tv("This folder is empty", 22, false, Theme.c(Theme.ON_SURF)); t.setGravity(Gravity.CENTER); t.setPadding(0, UI.dp(10), 0, UI.dp(4)); l.addView(t);
         TextView s = UI.tv(CLIP.isEmpty() ? "Create a folder or send files here" : "Paste what you copied, or create a folder", 14, false, Theme.c(Theme.ON_SV)); s.setGravity(Gravity.CENTER); l.addView(s);
         Flow acts = UI.flow(); acts.align = Flow.CENTER; acts.setPadding(0, UI.dp(18), 0, 0);
         acts.addView(UI.chip(Icons.NEWFOLDER, "New folder", true, new UI.Act() { @Override public void run() { newFolder(); } }));
         l.addView(acts);
-        // the empty folder breathes: its flap lifts and settles, slowly
-        breathe(g, true);
         return l;
-    }
-
-    private void breathe(final FolderGlyph g, final boolean up) {
-        if (g == null) return;
-        g.postDelayed(new Runnable() { @Override public void run() {
-            if (!g.isAttachedToWindow()) return;
-            g.openTo(up ? 0.22f : 0f); breathe(g, !up);
-        } }, up ? 700 : 1500);
     }
 
     // ------------------------------------------------------------------ root: storage + shortcuts
@@ -432,7 +461,7 @@ public class FilesScreen extends Screen {
         crumb(null, "Files", Icons.HOME, false);
         for (int i = 0; i < chain.size(); i++) {
             File f = chain.get(i);
-            Icons.IconView sep = new Icons.IconView(a, Icons.CHEVRON, Theme.c(Theme.OUT));
+            Icons.IconView sep = new Icons.IconView(a, Icons.CHEVRON, Theme.c(Theme.ON_SV));
             crumbs.addView(sep, new LinearLayout.LayoutParams(UI.dp(18), UI.dp(18)));
             String nm = f.equals(root) ? rootName(f) : f.getName();
             crumb(f, nm, -1, i == chain.size() - 1);
@@ -444,17 +473,19 @@ public class FilesScreen extends Screen {
 
     private void crumb(final File target, String label, int icon, boolean current) {
         LinearLayout c = UI.hbox();
-        c.setPadding(UI.dp(icon >= 0 ? 10 : 14), UI.dp(7), UI.dp(14), UI.dp(7));
-        c.setBackground(UI.sel(current ? Theme.c(Theme.SC) : 0x00000000, 20));
-        if (icon >= 0) { Icons.IconView iv = new Icons.IconView(a, icon, Theme.c(Theme.ON_SV)); c.addView(iv, new LinearLayout.LayoutParams(UI.dp(20), UI.dp(20))); c.addView(UI.space(6, 1)); }
-        TextView t = UI.tv(label, 13.5f, current, current ? Theme.c(Theme.ON_SC) : Theme.c(Theme.ON_SV)); t.setSingleLine(true); c.addView(t);
+        // assist chips; the current folder is the filled, selected one
+        int fg = Theme.c(current ? Theme.ON_SC : Theme.ON_SV);
+        c.setPadding(UI.dp(icon >= 0 ? 8 : 16), 0, UI.dp(16), 0);
+        c.setBackground(UI.state(current ? Theme.c(Theme.SC) : 0x00000000, fg, 8, 8, current ? 0 : Theme.c(Theme.OUTV)));
+        if (icon >= 0) { Icons.IconView iv = new Icons.IconView(a, icon, Theme.c(Theme.P)); c.addView(iv, new LinearLayout.LayoutParams(UI.dp(18), UI.dp(18))); c.addView(UI.space(8, 1)); }
+        TextView t = UI.tv(label, 14, true, fg); t.setSingleLine(true); c.addView(t);
         UI.focusable(c, 1.05f);
         if (!current) UI.click(c, new UI.Act() { @Override public void run() {
             sel.clear();
             boolean deeper = target != null && cwd != null && !target.equals(cwd) && target.getPath().startsWith(cwd.getPath());
             go(target, null, deeper);
         } });
-        crumbs.addView(c, new LinearLayout.LayoutParams(-2, UI.dp(36)));
+        crumbs.addView(c, new LinearLayout.LayoutParams(-2, UI.dp(32)));
     }
 
     // ------------------------------------------------------------------ navigation with the zoom transition
@@ -462,17 +493,18 @@ public class FilesScreen extends Screen {
         if (busy) return;
         busy = true;
         searching = false; stopSearch[0] = true;
+        returnTo = forward ? null : cwd;
         if (dir != null && forward) Prio.opened(dir);
         if (from != null) {
             int[] a1 = new int[2], a2 = new int[2]; from.getLocationInWindow(a1); list.getLocationInWindow(a2);
             list.setPivotX(a1[0] - a2[0] + from.getWidth() / 2f); list.setPivotY(a1[1] - a2[1] + from.getHeight() / 2f);
         } else { list.setPivotX(list.getWidth() / 2f); list.setPivotY(list.getHeight() / 2f); }
-        list.animate().scaleX(forward ? 1.07f : 0.95f).scaleY(forward ? 1.07f : 0.95f).alpha(0f).setDuration(150).setInterpolator(UI.EASE_OUT).withEndAction(new Runnable() {
+        list.animate().scaleX(forward ? 1.04f : 0.97f).scaleY(forward ? 1.04f : 0.97f).alpha(0f).setStartDelay(0).setDuration(UI.FAST).setInterpolator(UI.EASE_OUT).withEndAction(new Runnable() {
             @Override public void run() {
                 cwd = dir; animNext = false;
                 refresh();
-                list.setScaleX(forward ? 0.93f : 1.06f); list.setScaleY(forward ? 0.93f : 1.06f); list.setAlpha(0f);
-                list.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(30).setDuration(320).setInterpolator(UI.EASE).withEndAction(new Runnable() { @Override public void run() { busy = false; } }).start();
+                list.setScaleX(forward ? 0.96f : 1.04f); list.setScaleY(forward ? 0.96f : 1.04f); list.setAlpha(0f);
+                list.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(0).setDuration(UI.SLOW).setInterpolator(UI.EASE).withEndAction(new Runnable() { @Override public void run() { busy = false; } }).start();
                 list.setSelection(0);
             }
         }).start();
@@ -483,7 +515,16 @@ public class FilesScreen extends Screen {
 
     // ------------------------------------------------------------------ app bar
     private void bar() {
+        // the buttons are rebuilt, so remember which one the remote was on
+        View had = page.actions.findFocus();
+        final int at = had == null ? -1 : page.actions.indexOfChild(had);
+        buildBar();
+        if (at >= 0 && page.actions.getChildCount() > 0) page.actions.getChildAt(Math.min(at, page.actions.getChildCount() - 1)).requestFocus();
+    }
+
+    private void buildBar() {
         page.actions.removeAllViews();
+        page.contextual(!sel.isEmpty());
         if (!sel.isEmpty()) {
             page.setTitle(sel.size() + " selected");
             page.actions.addView(UI.barBtn(Icons.COPY, new UI.Act() { @Override public void run() { clip(false); } }));
@@ -513,14 +554,16 @@ public class FilesScreen extends Screen {
 
     private void showFab(boolean show) {
         if (fab == null) return;
+        if (show) UI.setChipLabel(fab, "Paste (" + CLIP.size() + ")");
+        if (show == fabShown) return;
+        fabShown = show;
+        fab.animate().cancel();
         if (show) {
-            UI.setChipLabel(fab, "Paste (" + CLIP.size() + ")");
-            if (fab.getVisibility() != View.VISIBLE) {
-                fab.setVisibility(View.VISIBLE); fab.setAlpha(0f); fab.setTranslationY(UI.dp(40)); fab.setScaleX(0.8f); fab.setScaleY(0.8f);
-                fab.animate().alpha(1f).translationY(0).scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(1.4f)).start();
-            }
-        } else if (fab.getVisibility() == View.VISIBLE) {
-            fab.animate().alpha(0f).translationY(UI.dp(30)).setDuration(160).withEndAction(new Runnable() { @Override public void run() { fab.setVisibility(View.GONE); } }).start();
+            if (fab.getVisibility() != View.VISIBLE) { fab.setAlpha(0f); fab.setTranslationY(UI.dp(24)); fab.setVisibility(View.VISIBLE); }
+            fab.animate().alpha(1f).translationY(0).setStartDelay(0).setDuration(UI.SLOW).setInterpolator(UI.EASE).start();
+        } else {
+            fab.animate().alpha(0f).translationY(UI.dp(24)).setStartDelay(0).setDuration(UI.FAST).setInterpolator(UI.EASE_OUT)
+                    .withEndAction(new Runnable() { @Override public void run() { if (!fabShown) fab.setVisibility(View.GONE); } }).start();
         }
     }
 
@@ -544,6 +587,7 @@ public class FilesScreen extends Screen {
     }
 
     private void open(File f) {
+        returnTo = f;
         ArrayList<File> sib = new ArrayList<File>();
         for (Entry e : items) if (e.type != FileOps.T_FOLDER) sib.add(e.f);
         Open.file(a, f, sib);
@@ -637,10 +681,10 @@ public class FilesScreen extends Screen {
 
     private void runOp(String title, final Op op, final long total) {
         LinearLayout box = UI.vbox();
-        final TextView t = UI.tv("Starting\u2026", 14.5f, false, Theme.c(Theme.ON_SV)); t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        final TextView pc = UI.tv(total > 0 ? "0%" : "", 14.5f, true, Theme.c(Theme.ON_SURF)); pc.setPadding(0, UI.dp(10), 0, UI.dp(6));
+        final TextView t = UI.tv("Starting\u2026", 14, false, Theme.c(Theme.ON_SV)); t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        final TextView pc = UI.tv(total > 0 ? "0%" : "", 14, true, Theme.c(Theme.ON_SURF)); pc.setPadding(0, UI.dp(12), 0, UI.dp(8));
         final UI.Meter m = new UI.Meter(a); m.set(0);
-        box.addView(t); box.addView(pc); box.addView(m, new LinearLayout.LayoutParams(-1, UI.dp(8)));
+        box.addView(t); box.addView(pc); box.addView(m, new LinearLayout.LayoutParams(-1, UI.dp(4)));
         final boolean[] cancel = new boolean[1];
         final Dialog[] d = new Dialog[1];
         d[0] = Dlg.make(title).view(box).btn("Cancel", false, new UI.Act() { @Override public void run() { cancel[0] = true; } }).show();
@@ -703,8 +747,8 @@ public class FilesScreen extends Screen {
                     header.removeAllViews();
                     if (res.isEmpty()) {
                         LinearLayout l = UI.vbox(); l.setGravity(Gravity.CENTER_HORIZONTAL); l.setPadding(0, UI.dp(40), 0, 0);
-                        View ic = UI.iconTile(Icons.SEARCH, 84, Theme.c(Theme.PC), Theme.c(Theme.ON_PC)); l.addView(ic); UI.popIn(ic);
-                        TextView t = UI.tv("Nothing found", 21, true, Theme.c(Theme.ON_SURF)); t.setPadding(0, UI.dp(16), 0, UI.dp(4)); l.addView(t);
+                        View ic = UI.shapeTile(M3Shapes.COOKIE6, Icons.SEARCH, 96, Theme.c(Theme.PC), Theme.c(Theme.ON_PC)); l.addView(ic); UI.popIn(ic);
+                        TextView t = UI.tv("Nothing found", 22, false, Theme.c(Theme.ON_SURF)); t.setPadding(0, UI.dp(16), 0, UI.dp(4)); l.addView(t);
                         TextView s = UI.tv("No names match \"" + q + "\"", 14, false, Theme.c(Theme.ON_SV)); l.addView(s);
                         header.addView(l);
                     } else header.addView(label(res.size() + " results for \"" + q + "\""));
@@ -716,7 +760,7 @@ public class FilesScreen extends Screen {
     }
 
     private void details(final File f) {
-        final TextView t = UI.tv("", 15, false, Theme.c(Theme.ON_SV)); t.setLineSpacing(0, 1.2f);
+        final TextView t = UI.tv("", 14, false, Theme.c(Theme.ON_SV)); t.setLineSpacing(0, 1.25f);
         final String head = "Path: " + f.getPath() + "\nType: " + (f.isDirectory() ? "Folder" : FileOps.mime(f)) + "\nModified: " + new Date(f.lastModified()) + "\nReadable: " + f.canRead() + "   Writable: " + f.canWrite();
         t.setText(head + "\nSize: calculating\u2026");
         Dlg.make(f.getName()).view(t).btn("OK", true, null).show();
@@ -726,5 +770,10 @@ public class FilesScreen extends Screen {
         } }).start();
     }
 
-    @Override void onShow() { if (list != null && picker == null) { animNext = false; refresh(); } }
+    @Override boolean placesFocus() { return true; }
+
+    @Override void onShow() {
+        if (justBuilt) { justBuilt = false; return; }   // build() has just filled the screen; doing it twice would move the remote's focus
+        if (list != null && picker == null) { animNext = false; refresh(); }
+    }
 }

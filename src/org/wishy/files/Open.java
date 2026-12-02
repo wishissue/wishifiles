@@ -53,15 +53,19 @@ final class Open {
         LinearLayout l = UI.vbox();
         l.setGravity(Gravity.CENTER);
         l.setPadding(Theme.padX(), Theme.padY(), Theme.padX(), Theme.padY());
-        l.addView(UI.iconTile(Icons.INFO, 84, Theme.c(Theme.ERR), Theme.on(Theme.c(Theme.ERR))));
-        TextView t = UI.tv(title, 26, true, 0xFFFFFFFF); t.setGravity(Gravity.CENTER); t.setPadding(0, UI.dp(22), 0, UI.dp(8)); l.addView(t);
+        l.addView(UI.shapeTile(M3Shapes.SQUIRCLE, Icons.INFO, 96, Theme.c(Theme.ERRC), Theme.c(Theme.ON_ERRC)));
+        TextView t = UI.tv(title, 28, false, 0xFFFFFFFF); t.setGravity(Gravity.CENTER); t.setPadding(0, UI.dp(22), 0, UI.dp(8)); l.addView(t);
         TextView m = UI.tv(msg, 16, false, 0xFFC9C9CF); m.setGravity(Gravity.CENTER); m.setLineSpacing(0, 1.2f);
         m.setMaxWidth(Math.round(Theme.wPx * 0.7f)); l.addView(m);
         Flow acts = UI.flow(); acts.align = Flow.CENTER; acts.setPadding(0, UI.dp(24), 0, 0);
         View first = UI.chip(Icons.PLAY, "Open with another app", true, new UI.Act() { @Override public void run() { external(a, f); } });
-        acts.addView(first); l.setTag(first);
+        acts.addView(first);
         acts.addView(UI.chip(Icons.BACK, "Back", false, new UI.Act() { @Override public void run() { a.pop(); } }));
         l.addView(acts);
-        return l;
+        UI.SafeScroll s = new UI.SafeScroll();
+        s.setFillViewport(true);
+        s.addView(l, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        s.setTag(first);
+        return s;
     }
 }

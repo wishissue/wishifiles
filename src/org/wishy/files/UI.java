@@ -6,17 +6,21 @@ import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Outline;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.*;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.*;
 import android.view.animation.Interpolator;
-import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.*;
 
-/** Small view toolkit: rounded surfaces, focus-animated rows/chips, page scaffold. All native Views, remote friendly. */
+/**
+ * Material 3 components on plain Views: state layers, buttons, icon buttons, FAB, list items, top app bar, progress indicators and
+ * snackbar. Focus follows the Material focus indicator (3dp secondary outline) so every control works from a remote.
+ * Every surface is a solid colour: no gradients, ripples, fading edges or soft shadows.
+ */
 public final class UI {
     public interface Act { void run(); }
 
@@ -25,58 +29,66 @@ public final class UI {
     /** Material "emphasized accelerate": things leaving the screen speed away. */
     public static final Interpolator EASE_OUT = new PathInterpolator(0.3f, 0f, 0.8f, 0.15f);
 
+    /** The three durations every animation uses: leaving and press feedback, small changes, things arriving. */
+    static final int FAST = 120, MEDIUM = 180, SLOW = 260;
+
     public static int dp(float v) { return Theme.dp(v); }
 
-    /** One shape scale for the whole app: small radii stay as asked, large ones are tightened so surfaces read as confident rounded rectangles, not blobs. */
-    public static float shape(float rdp) { return rdp <= 14f ? rdp : 14f + (rdp - 14f) * 0.62f; }
-
+    /** A filled rounded rectangle. Radii follow the Material shape scale: 4, 8, 12, 16, 20, 28 and full. */
     public static GradientDrawable rr(int color, float rdp) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
-        g.setCornerRadius(dp(shape(rdp)));
+        g.setCornerRadius(dp(rdp));
         return g;
     }
 
-    /** Touch ripple clipped to the same rounded shape. */
-    public static Drawable ripple(Drawable content, float rdp) {
-        return new RippleDrawable(ColorStateList.valueOf(Theme.alpha(Theme.c(Theme.P), 0.22f)), content, rr(0xFFFFFFFF, rdp));
+    /** Different radius for the top and bottom corners (segmented lists, bottom sheets). */
+    public static GradientDrawable rr(int color, float topDp, float bottomDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        float t = dp(topDp), b = dp(bottomDp);
+        g.setCornerRadii(new float[]{t, t, t, t, b, b, b, b});
+        return g;
     }
 
-    /** Selector: normal fill, focused = container + ring, activated = secondary container + ring. A ripple answers touch. */
-    public static Drawable sel(int normal, float rdp) {
+    /** Outline-only or filled shape with a 1dp outline. */
+    public static GradientDrawable outlined(int fill, int line, float rdp) {
+        GradientDrawable g = rr(fill, rdp);
+        g.setStroke(Math.max(1, dp(1)), line);
+        return g;
+    }
+
+    /** State layer: [content] laid over [container] at [a]. A transparent container just gets the tint. */
+    static int layer(int container, int content, float a) {
+        return (container >>> 24) == 0 ? Theme.alpha(content, a) : Theme.over(content, container, a);
+    }
+
+    /**
+     * The interactive surface every control uses: resting container, pressed (16% state layer), focus (10% state layer + 3dp focus
+     * indicator) and activated (secondary container).
+     */
+    static Drawable state(int container, int content, float topDp, float bottomDp, int line) {
         StateListDrawable s = new StateListDrawable();
-        GradientDrawable f = rr(Theme.c(Theme.PC), rdp);
-        f.setStroke(dp(3), Theme.c(Theme.P));
-        GradientDrawable a = rr(Theme.c(Theme.SC), rdp);
-        a.setStroke(dp(2), Theme.c(Theme.P));
+        int ring = container == Theme.c(Theme.P) ? Theme.c(Theme.ON_SURF) : Theme.c(Theme.S);
+        GradientDrawable pf = rr(layer(container, content, 0.18f), topDp, bottomDp);
+        pf.setStroke(dp(3), ring);
+        GradientDrawable pr = rr(layer(container, content, 0.16f), topDp, bottomDp);
+        GradientDrawable f = rr(layer(container, content, 0.10f), topDp, bottomDp);
+        f.setStroke(dp(3), ring);
+        GradientDrawable a = rr(Theme.c(Theme.SC), topDp, bottomDp);
+        GradientDrawable n = rr(container, topDp, bottomDp);
+        if (line != 0) n.setStroke(Math.max(1, dp(1)), line);
+        s.addState(new int[]{android.R.attr.state_pressed, android.R.attr.state_focused}, pf);
+        s.addState(new int[]{android.R.attr.state_pressed}, pr);
         s.addState(new int[]{android.R.attr.state_focused}, f);
         s.addState(new int[]{android.R.attr.state_selected}, f);
         s.addState(new int[]{android.R.attr.state_activated}, a);
-        s.addState(new int[]{}, rr(normal, rdp));
-        s.setEnterFadeDuration(110);
-        s.setExitFadeDuration(150);
-        return ripple(s, rdp);
-    }
-
-    /** Surface for tiles: keeps its own colour when focused and adds a clear ring instead (tiles come in many tones). */
-    public static Drawable tileSel(int bg, float rdp) { return tileSel(bg, rdp, 0); }
-
-    /** [border] (0 = none) draws a hairline around calm surfaces instead of stacking elevation and tone. */
-    public static Drawable tileSel(int bg, float rdp, int border) {
-        StateListDrawable s = new StateListDrawable();
-        GradientDrawable f = rr(bg, rdp);
-        f.setStroke(dp(3.5f), bg == Theme.c(Theme.P) ? Theme.c(Theme.ON_BG) : Theme.c(Theme.P));
-        GradientDrawable a = rr(Theme.over(Theme.c(Theme.P), bg, 0.30f), rdp);
-        a.setStroke(dp(3), Theme.c(Theme.P));
-        s.addState(new int[]{android.R.attr.state_focused}, f);
-        s.addState(new int[]{android.R.attr.state_activated}, a);
-        GradientDrawable n = rr(bg, rdp);
-        if (border != 0) n.setStroke(dp(1), border);
         s.addState(new int[]{}, n);
-        s.setEnterFadeDuration(110);
-        s.setExitFadeDuration(160);
-        return ripple(s, rdp);
+        s.setExitFadeDuration(FAST);
+        return s;
     }
+
+    public static Drawable sel(int normal, float rdp) { return state(normal, Theme.onFor((normal >>> 24) == 0 ? Theme.c(Theme.SURF) : normal), rdp, rdp, 0); }
 
     public static TextView tv(String s, float sp, boolean bold, int color) {
         TextView t = new TextView(App.ctx);
@@ -88,25 +100,16 @@ public final class UI {
         return t;
     }
 
-    /** Short brand moments only (wordmark, About title): Bagel Fat One, never body text. */
-    public static TextView brand(String s, float sp, int color) {
-        TextView t = tv(s, sp, false, color);
-        t.setTypeface(Theme.brand);
-        return t;
-    }
-
     public static TextView body(String s) { return tv(s, 15, false, Theme.c(Theme.ON_SV)); }
 
     /** Room (in dp) around scrolling content so a focus-zoomed item is never cut off by its scroller. */
     public static int grow() { return dp(12); }
 
-    /** Zoom actually used: the requested scale, but never more than ~9dp of growth per side, so wide rows can't hit the screen edge. */
+    /** Zoom actually used: the requested scale, limited to ~8dp of growth per side, so it always fits inside [grow]. */
     static float eff(View x) {
         Object o = x.getTag(R.id.k_scale);
         float base = o instanceof Float ? (Float) o : 1f;
-        int w = x.getWidth();
-        if (w <= 0) return base;
-        return Math.max(1f, Math.min(base, 1f + 2f * dp(9) / w));
+        return Fit.zoom(base, x.getWidth(), x.getHeight(), dp(8));
     }
 
     /** Make a view D-pad focusable with a gentle zoom when focused. Zoomed items also rise above their neighbours.
@@ -122,25 +125,50 @@ public final class UI {
         return v;
     }
 
-    static void focusAnim(View x, boolean has) {
-        float s = has ? eff(x) : 1f;
-        x.animate().setStartDelay(0).scaleX(s).scaleY(s).translationZ(has ? dp(6) : 0).setDuration(has ? 200 : 150).setInterpolator(EASE).start();
+    static void focusAnim(final View x, boolean has) {
+        if (has) x.post(new Runnable() { @Override public void run() {
+            if (!x.isFocused()) return;
+            keepVisible(x);
+            zoom(x, eff(x), dp(6));   // sized after layout: a view focused before its first layout has no width yet
+        } });
+        else zoom(x, 1f, 0);
     }
 
-    /** Quick squash-and-bounce when something is pressed. */
+    private static void zoom(View x, float s, float z) {
+        x.animate().setStartDelay(0).scaleX(s).scaleY(s).translationZ(z).setDuration(MEDIUM).setInterpolator(EASE).start();
+    }
+
+    /** A list does not leave room for the zoom and can stop with a tall tile half shown: scroll the rest of the way. */
+    private static void keepVisible(View x) {
+        ViewParent p = x.getParent();
+        while (p instanceof View && !(p instanceof ListView)) p = p.getParent();
+        if (!(p instanceof ListView)) return;
+        ListView l = (ListView) p;
+        Rect r = new Rect(0, 0, x.getWidth(), x.getHeight());
+        l.offsetDescendantRectToMyCoords(x, r);
+        int d = Fit.revealDelta(r.top, r.bottom, l.getHeight(), grow());
+        View first = l.getChildAt(0);
+        // near the very top, go all the way back so the heading above the first row shows again
+        if (first != null && l.getFirstVisiblePosition() == 0 && r.bottom - first.getTop() < l.getHeight() - dp(32))
+            d = first.getTop() - l.getPaddingTop();
+        if (d != 0) l.smoothScrollBy(d, MEDIUM);
+    }
+
+    /** A short press-in and release. */
     static void pop(final View x) {
         final float back = x.isFocused() ? eff(x) : 1f;
-        x.animate().setStartDelay(0).scaleX(back * 0.955f).scaleY(back * 0.955f).setDuration(70).setInterpolator(EASE).withEndAction(new Runnable() {
+        x.animate().setStartDelay(0).scaleX(back * 0.97f).scaleY(back * 0.97f).setDuration(FAST / 2).setInterpolator(EASE).withEndAction(new Runnable() {
             @Override public void run() {
-                x.animate().setStartDelay(0).scaleX(back).scaleY(back).setDuration(220).setInterpolator(new OvershootInterpolator(1.1f)).start();
+                float now = x.isFocused() ? eff(x) : 1f;
+                x.animate().setStartDelay(0).scaleX(now).scaleY(now).setDuration(MEDIUM).setInterpolator(EASE).start();
             }
         }).start();
     }
 
     /** A new screen eases in (slides [fromX] px while fading); a short delay lets the outgoing screen start fading first. */
     static void enter(View v, float fromX) {
-        v.setAlpha(0f); v.setTranslationX(fromX); v.setScaleX(0.97f); v.setScaleY(0.97f);
-        v.animate().alpha(1f).translationX(0).scaleX(1f).scaleY(1f).setStartDelay(50).setDuration(300).setInterpolator(EASE).start();
+        v.setAlpha(0f); v.setTranslationX(fromX);
+        v.animate().alpha(1f).translationX(0).setStartDelay(40).setDuration(SLOW).setInterpolator(EASE).start();
     }
 
     /** The outgoing screen slides [toX] px and fades, then is removed. It can no longer take focus or clicks. */
@@ -148,15 +176,15 @@ public final class UI {
         if (v instanceof ViewGroup) ((ViewGroup) v).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         v.setEnabled(false); v.setClickable(false);
         v.clearFocus();
-        v.animate().alpha(0f).translationX(toX).scaleX(0.97f).scaleY(0.97f).setDuration(140).setInterpolator(EASE_OUT).withEndAction(new Runnable() {
+        v.animate().alpha(0f).translationX(toX).setDuration(FAST).setInterpolator(EASE_OUT).withEndAction(new Runnable() {
             @Override public void run() { parent.removeView(v); }
         }).start();
     }
 
-    /** Scale-and-fade a view in with a small overshoot (success ticks, empty states). */
+    /** Scale-and-fade a view in (success ticks, empty states). */
     static void popIn(View v) {
-        v.setScaleX(0.55f); v.setScaleY(0.55f); v.setAlpha(0f);
-        v.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(120).setDuration(380).setInterpolator(new OvershootInterpolator(1.8f)).start();
+        v.setScaleX(0.8f); v.setScaleY(0.8f); v.setAlpha(0f);
+        v.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(60).setDuration(SLOW).setInterpolator(EASE).start();
     }
 
     public static View click(View v, final Act a) {
@@ -178,31 +206,17 @@ public final class UI {
 
     public static View space(int wDp, int hDp) { View v = new View(App.ctx); v.setLayoutParams(lp(dp(wDp), dp(hDp))); return v; }
 
-    /** Rounded tile holding an icon. */
-    public static View iconTile(int icon, int sizeDp, int bg, int fg) { return iconTile(icon, sizeDp, bg, fg, 0, 0); }
+    /** Round container holding an icon. */
+    public static View iconTile(int icon, int sizeDp, int bg, int fg) { return iconIn(rr(bg, sizeDp / 2f), icon, sizeDp, fg); }
 
-    /** Tile that follows its parent's focus: on focus it flips to [focusBg] / [focusFg] (pass 0 to keep it fixed). */
-    public static View iconTile(int icon, int sizeDp, int bg, int fg, int focusBg, int focusFg) {
+    /** Expressive shape holding an icon ([shape] is an M3Shapes id). */
+    public static View shapeTile(int shape, int icon, int sizeDp, int bg, int fg) { return iconIn(new ShapeBg(shape, bg), icon, sizeDp, fg); }
+
+    private static View iconIn(Drawable bg, int icon, int sizeDp, int fg) {
         FrameLayout f = new FrameLayout(App.ctx);
-        float rad = sizeDp * 0.3f;
-        Icons.IconView iv;
-        if (focusBg != 0) {
-            StateListDrawable s = new StateListDrawable();
-            GradientDrawable fb = rr(focusBg, rad);
-            s.addState(new int[]{android.R.attr.state_focused}, fb);
-            s.addState(new int[]{android.R.attr.state_selected}, fb);
-            s.addState(new int[]{android.R.attr.state_pressed}, fb);
-            s.addState(new int[]{}, rr(bg, rad));
-            s.setEnterFadeDuration(110); s.setExitFadeDuration(150);
-            f.setBackground(s);
-            f.setDuplicateParentStateEnabled(true);
-            iv = new Icons.IconView(App.ctx, icon, fg, focusFg);
-            iv.setDuplicateParentStateEnabled(true);
-        } else {
-            f.setBackground(rr(bg, rad));
-            iv = new Icons.IconView(App.ctx, icon, fg);
-        }
-        int pad = dp(sizeDp * 0.17f);
+        f.setBackground(bg);
+        Icons.IconView iv = new Icons.IconView(App.ctx, icon, fg);
+        int pad = dp(sizeDp * (sizeDp > 56 ? 0.26f : 0.2f));
         iv.setPadding(pad, pad, pad, pad);
         f.addView(iv, new FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
         f.setLayoutParams(lp(dp(sizeDp), dp(sizeDp)));
@@ -215,31 +229,26 @@ public final class UI {
         v.setClipToOutline(true);
     }
 
-    /** Round icon-only button. [filled] = primary, otherwise a tonal (secondary container) circle. */
-    public static View iconBtn(int icon, boolean filled, final Act a) {
+    /** Icon button, 48dp target. Colours are passed in so the same control serves app bars and the dark media viewers. */
+    static View iconButton(int icon, int container, int content, final Act a) {
         FrameLayout f = new FrameLayout(App.ctx);
-        f.setBackground(sel(filled ? Theme.c(Theme.P) : Theme.c(Theme.SC), 16));
-        Icons.IconView iv = new Icons.IconView(App.ctx, icon, filled ? Theme.c(Theme.ON_P) : Theme.c(Theme.ON_SC));
+        f.setBackground(state(container, content, 24, 24, 0));
+        Icons.IconView iv = new Icons.IconView(App.ctx, icon, content);
         f.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-        f.setLayoutParams(lp(dp(50), dp(50)));
+        f.setLayoutParams(lp(dp(48), dp(48)));
         f.setContentDescription(Icons.label(icon));
         focusable(f, 1.08f);
         if (a != null) click(f, a);
         return f;
     }
 
-    /** App-bar action: no resting container, just the glyph; the focus ring and ripple appear on demand. */
-    public static View barBtn(int icon, final Act a) {
-        FrameLayout f = new FrameLayout(App.ctx);
-        f.setBackground(sel(0x00000000, 14));
-        Icons.IconView iv = new Icons.IconView(App.ctx, icon, Theme.c(Theme.ON_SV));
-        f.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-        f.setLayoutParams(lp(dp(48), dp(48)));
-        f.setContentDescription(Icons.label(icon));
-        focusable(f, 1.1f);
-        if (a != null) click(f, a);
-        return f;
+    /** Filled or filled-tonal icon button. */
+    public static View iconBtn(int icon, boolean filled, final Act a) {
+        return iconButton(icon, Theme.c(filled ? Theme.P : Theme.SC), Theme.c(filled ? Theme.ON_P : Theme.ON_SC), a);
     }
+
+    /** Standard icon button for the top app bar. */
+    public static View barBtn(int icon, final Act a) { return iconButton(icon, 0x00000000, Theme.c(Theme.ON_SV), a); }
 
     /** Small trailing icon for rows (chevron, tick, close). */
     public static View trail(int icon, int color) {
@@ -248,77 +257,98 @@ public final class UI {
         return iv;
     }
 
-    /** Wishy-style ActionRow: icon tile, title, subtitle, optional trailing view. Selectable rows get a chevron unless they bring their own trailing view. */
+    /** List item: leading icon, headline, supporting text, optional trailing view. Selectable rows get a chevron unless they bring their own. */
     public static LinearLayout row(int icon, String title, String sub, View trailing, final Act a) {
-        if (trailing == null && a != null) trailing = trail(Icons.CHEVRON, Theme.c(Theme.OUT));
-        return rowImpl(iconTile(icon, 46, Theme.c(Theme.PC), Theme.c(Theme.ON_PC), Theme.c(Theme.P), Theme.c(Theme.ON_P)), title, sub, trailing, a);
+        if (trailing == null && a != null) trailing = trail(Icons.CHEVRON, Theme.c(Theme.ON_SV));
+        return rowImpl(iconTile(icon, 40, Theme.c(Theme.SC), Theme.c(Theme.ON_SC)), title, sub, trailing, a);
     }
 
     /** Row without the automatic chevron (menus, toggles). */
     public static LinearLayout rowPlain(int icon, String title, String sub, View trailing, final Act a) {
-        return rowImpl(iconTile(icon, 46, Theme.c(Theme.PC), Theme.c(Theme.ON_PC), Theme.c(Theme.P), Theme.c(Theme.ON_P)), title, sub, trailing, a);
+        return rowImpl(iconTile(icon, 40, Theme.c(Theme.SC), Theme.c(Theme.ON_SC)), title, sub, trailing, a);
     }
 
-    /** Row with a fixed tile colour (status rows: success, warning, error). */
+    /** Row with a fixed icon colour (status rows: success, warning, error). */
     public static LinearLayout rowTone(int icon, String title, String sub, int bg, int fg) {
-        return rowImpl(iconTile(icon, 46, bg, fg), title, sub, null, null);
+        return rowImpl(iconTile(icon, 40, bg, fg), title, sub, null, null);
     }
 
     private static LinearLayout rowImpl(View tile, String title, String sub, View trailing, final Act a) {
         LinearLayout r = hbox();
-        r.setPadding(dp(14), dp(12), dp(16), dp(12));
-        r.setBackground(sel(Theme.c(Theme.CONT), 22));
+        r.setPadding(dp(16), dp(12), dp(16), dp(12));
+        r.setMinimumHeight(dp(sub != null && sub.length() > 0 ? 72 : 56));
+        segment(r, 0, 1);
         r.addView(tile);
         LinearLayout t = vbox();
-        t.setPadding(dp(16), 0, dp(8), 0);
-        TextView a1 = tv(title, 16.5f, true, Theme.c(Theme.ON_SURF));
+        t.setPadding(dp(16), 0, dp(12), 0);
+        TextView a1 = tv(title, 16, false, Theme.c(Theme.ON_SURF));
         a1.setSingleLine(true); a1.setEllipsize(TextUtils.TruncateAt.END);
         t.addView(a1);
         if (sub != null && sub.length() > 0) {
-            TextView b = tv(sub, 13.5f, false, Theme.c(Theme.ON_SV));
+            TextView b = tv(sub, 14, false, Theme.c(Theme.ON_SV));
             b.setLineSpacing(0, 1.1f);
-            b.setPadding(0, dp(3), 0, 0);
+            b.setPadding(0, dp(4), 0, 0);
             t.addView(b);
         }
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
         if (trailing != null) r.addView(trailing);
-        focusable(r, 1.02f);
+        focusable(r, 1.015f);
         if (a != null) click(r, a);
         return r;
     }
 
-    /** Section label: small, primary-coloured, with a little air above. */
+    /** Shape a row as item [i] of [n] in a segmented list: large corners on the outside of the group, small ones between items. */
+    static void segment(View row, int i, int n) {
+        int l = row.getPaddingLeft(), t = row.getPaddingTop(), r = row.getPaddingRight(), b = row.getPaddingBottom();
+        row.setBackground(state(Theme.c(Theme.CONT), Theme.c(Theme.ON_SURF), i == 0 ? 20 : 4, i == n - 1 ? 20 : 4, 0));
+        row.setPadding(l, t, r, b);
+    }
+
+    /** Add [rows] to a column as one segmented list with 2dp gaps. */
+    static void group(LinearLayout column, java.util.List<? extends View> rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            View v = rows.get(i);
+            segment(v, i, rows.size());
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            p.bottomMargin = dp(i == rows.size() - 1 ? 8 : 2);
+            column.addView(v, p);
+        }
+    }
+
+    /** Section header: title small in the primary colour. */
     public static TextView section(String s) {
-        TextView t = tv(s, 13, true, Theme.c(Theme.P));
-        t.setPadding(dp(6), dp(22), 0, dp(8));
+        TextView t = tv(s, 14, true, Theme.c(Theme.P));
+        t.setPadding(dp(16), dp(20), 0, dp(8));
         return t;
     }
 
-    /** Pill button. Filled = primary, otherwise tonal (secondary container). Optional leading icon. */
+    /** Common button: filled, or filled tonal. Optional leading icon. */
     public static LinearLayout chip(int icon, String label, boolean filled, final Act a) {
         return button(icon, label, filled ? 0 : 1, a);
     }
 
-    /** Dialog-style text button: no container, primary-coloured label. */
-    public static LinearLayout textBtn(String label, boolean strong, final Act a) {
-        LinearLayout c = button(-1, label, 2, a);
-        ((TextView) c.getTag()).setTypeface(strong ? Theme.semi : Theme.reg);
-        return c;
-    }
+    /** Outlined button. */
+    public static LinearLayout outlinedBtn(int icon, String label, final Act a) { return button(icon, label, 3, a); }
 
-    /** kind 0 filled, 1 tonal, 2 text. */
+    /** Text button (dialogs). */
+    public static LinearLayout textBtn(String label, final Act a) { return button(-1, label, 2, a); }
+
+    /** kind 0 filled, 1 tonal, 2 text, 3 outlined. 40dp tall, fully rounded, label large. */
     private static LinearLayout button(int icon, String label, int kind, final Act a) {
         LinearLayout c = hbox();
-        c.setPadding(dp(icon >= 0 ? 16 : 22), dp(11), dp(22), dp(11));
+        c.setGravity(Gravity.CENTER);
+        c.setMinimumHeight(dp(40));
+        int side = kind == 2 ? 16 : 24;
+        c.setPadding(dp(icon >= 0 ? 16 : side), dp(8), dp(side), dp(8));
         int bg = kind == 0 ? Theme.c(Theme.P) : kind == 1 ? Theme.c(Theme.SC) : 0x00000000;
         int fg = kind == 0 ? Theme.c(Theme.ON_P) : kind == 1 ? Theme.c(Theme.ON_SC) : Theme.c(Theme.P);
-        c.setBackground(sel(bg, 14));
+        c.setBackground(state(bg, fg, 20, 20, kind == 3 ? Theme.c(Theme.OUTV) : 0));
         if (icon >= 0) {
             Icons.IconView iv = new Icons.IconView(App.ctx, icon, fg);
-            c.addView(iv, new LinearLayout.LayoutParams(dp(22), dp(22)));
+            c.addView(iv, new LinearLayout.LayoutParams(dp(18), dp(18)));
             c.addView(space(8, 1));
         }
-        TextView t = tv(label, 14.5f, true, fg);
+        TextView t = tv(label, 14, true, fg);
         t.setSingleLine(true);
         c.addView(t);
         focusable(c, 1.06f);
@@ -327,21 +357,20 @@ public final class UI {
         return c;
     }
 
-    /** Extended floating action button: raised primary-container pill that slides up into place. */
+    /** Extended floating action button: 56dp, large corners, primary container, elevation level 3. */
     public static LinearLayout fab(int icon, String label, final Act a) {
         LinearLayout c = hbox();
-        c.setPadding(dp(18), dp(15), dp(24), dp(15));
-        c.setBackground(sel(Theme.c(Theme.PC), 20));
+        c.setMinimumHeight(dp(56));
+        c.setPadding(dp(16), dp(16), dp(20), dp(16));
+        c.setBackground(state(Theme.c(Theme.PC), Theme.c(Theme.ON_PC), 16, 16, 0));
         Icons.IconView iv = new Icons.IconView(App.ctx, icon, Theme.c(Theme.ON_PC));
         c.addView(iv, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        c.addView(space(10, 1));
-        TextView t = tv(label, 15.5f, true, Theme.c(Theme.ON_PC));
+        c.addView(space(12, 1));
+        TextView t = tv(label, 16, true, Theme.c(Theme.ON_PC));
         t.setSingleLine(true);
         c.addView(t);
         focusable(c, 1.06f);
-        final float rad = dp(shape(20));
-        c.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View x, Outline o) { o.setRoundRect(0, 0, x.getWidth(), x.getHeight(), rad); } });
-        c.setElevation(dp(6));
+        c.setElevation(dp(8));   // stays above zoomed items; no outline provider, so no shadow
         if (a != null) click(c, a);
         c.setTag(t);
         return c;
@@ -349,39 +378,45 @@ public final class UI {
 
     public static void setChipLabel(View chip, String s) { ((TextView) chip.getTag()).setText(s); }
 
-    /** Fade+rise every child of a group in sequence (cozy entrance). Capped so long lists never feel slow. */
+    /** Fade+rise every child of a group in sequence. Capped so long lists never feel slow. */
     public static void reveal(ViewGroup g) {
         for (int i = 0; i < g.getChildCount(); i++) {
             final View v = g.getChildAt(i);
             v.setAlpha(0f);
-            v.setTranslationY(dp(20));
-            v.animate().alpha(1f).translationY(0).setStartDelay(80 + Math.min(i, 9) * 40L).setDuration(300).setInterpolator(EASE).withEndAction(new Runnable() { @Override public void run() { v.animate().setStartDelay(0); } }).start();
+            v.setTranslationY(dp(12));
+            v.animate().alpha(1f).translationY(0).setStartDelay(40 + Math.min(i, 6) * 30L).setDuration(SLOW).setInterpolator(EASE)
+                    .withEndAction(new Runnable() { @Override public void run() { v.animate().setStartDelay(0); } }).start();
         }
     }
 
-    /** Tiles arrive together: each scales up from 88% with a soft overshoot while it fades in, staggered row by row. */
+    /** Tiles arrive together: each grows from 96% while it fades in, slightly staggered. */
     public static void popAll(ViewGroup g) {
         for (int i = 0; i < g.getChildCount(); i++) {
             final View v = g.getChildAt(i);
-            v.setAlpha(0f); v.setScaleX(0.94f); v.setScaleY(0.94f); v.setTranslationY(dp(12));
-            v.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0).setStartDelay(60 + Math.min(i, 12) * 45L).setDuration(420)
-                    .setInterpolator(new OvershootInterpolator(0.4f)).withEndAction(new Runnable() { @Override public void run() { v.animate().setStartDelay(0); } }).start();
+            v.setAlpha(0f); v.setScaleX(0.96f); v.setScaleY(0.96f); v.setTranslationY(dp(8));
+            v.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0).setStartDelay(40 + Math.min(i, 8) * 30L).setDuration(SLOW)
+                    .setInterpolator(EASE).withEndAction(new Runnable() { @Override public void run() {
+                        v.animate().setStartDelay(0);
+                        if (v.isFocused()) focusAnim(v, true);   // the entrance must not undo the focus zoom
+                    } }).start();
         }
     }
 
-    /** A page: tonal back button, title, optional actions, then the content below. Title swaps with a short slide. */
+    /** A page: small top app bar (back, title, actions) over the content. */
     public static final class Page {
         public final LinearLayout root; public final LinearLayout actions; public final TextView title; private final FrameLayout holder;
+        private final LinearLayout bar;
         public Page(String t, final Act back) {
             root = vbox();
             root.setBackgroundColor(Theme.c(Theme.BG));
             root.setPadding(Theme.padX(), Theme.padY(), Theme.padX(), Theme.padY());
-            LinearLayout bar = hbox();
-            bar.setPadding(0, 0, 0, dp(12));
-            bar.addView(iconBtn(Icons.BACK, false, back));
-            title = tv(t, 24, true, Theme.c(Theme.ON_BG));
+            bar = hbox();
+            bar.setMinimumHeight(dp(64));
+            bar.setPadding(0, dp(8), 0, dp(8));
+            bar.addView(iconButton(Icons.BACK, 0x00000000, Theme.c(Theme.ON_SURF), back));
+            title = tv(t, 22, false, Theme.c(Theme.ON_SURF));
             title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-            title.setPadding(dp(16), 0, dp(8), 0);
+            title.setPadding(dp(8), 0, dp(8), 0);
             bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
             actions = hbox();
             bar.addView(actions);
@@ -392,13 +427,20 @@ public final class UI {
             holder.setClipChildren(true);   // scrolled content never paints over the bar
             root.addView(holder, cl);
         }
+        /** Contextual app bar (selection mode): the bar lifts onto a container. */
+        public void contextual(boolean on) {
+            if (on) bar.setBackground(rr(Theme.c(Theme.CONT_H), 32)); else bar.setBackground(null);
+            bar.setPadding(on ? dp(8) : 0, dp(8), on ? dp(8) : 0, dp(8));
+        }
         public Page content(View v) { holder.removeAllViews(); holder.addView(v, new FrameLayout.LayoutParams(-1, -1)); return this; }
         public FrameLayout host() { return holder; }
+        private String wanted;
         public void setTitle(final String s) {
-            if (s.contentEquals(title.getText())) return;
-            title.animate().alpha(0f).translationY(-dp(6)).setDuration(90).withEndAction(new Runnable() { @Override public void run() {
-                title.setText(s); title.setTranslationY(dp(8));
-                title.animate().alpha(1f).translationY(0).setDuration(200).setInterpolator(EASE).start(); } }).start();
+            if (s.equals(wanted != null ? wanted : title.getText().toString())) return;
+            wanted = s;   // the latest request wins, even while an earlier change is still fading
+            title.animate().alpha(0f).translationY(-dp(6)).setDuration(FAST).withEndAction(new Runnable() { @Override public void run() {
+                title.setText(wanted); title.setTranslationY(dp(6));
+                title.animate().alpha(1f).translationY(0).setDuration(MEDIUM).setInterpolator(EASE).start(); } }).start();
         }
     }
 
@@ -410,35 +452,70 @@ public final class UI {
         return p.root;
     }
 
+    /**
+     * A vertical scroller that always brings the focused item fully into view with room for its zoom, shows the heading above the
+     * first controls again when you go back up, and has no fading edges or overscroll glow.
+     */
+    static class SafeScroll extends ScrollView {
+        SafeScroll() {
+            super(App.ctx);
+            setVerticalScrollBarEnabled(false);
+            setClipChildren(false);
+            setClipToPadding(false);
+            setOverScrollMode(View.OVER_SCROLL_NEVER);
+        }
+        @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
+            if (getChildCount() == 0) return 0;
+            int h = getHeight(), at = getScrollY();
+            int max = Math.max(0, getChildAt(0).getBottom() + getPaddingBottom() - h);
+            int to = at + Fit.revealDelta(r.top - at, r.bottom - at, h, grow());
+            if (r.top < dp(96) && r.bottom + grow() <= h) to = 0;
+            return Math.max(0, Math.min(max, to)) - at;
+        }
+    }
+
+    /** The same for a horizontal strip (breadcrumbs). */
+    static final class SafeStrip extends HorizontalScrollView {
+        SafeStrip() {
+            super(App.ctx);
+            setHorizontalScrollBarEnabled(false);
+            setClipChildren(false);
+            setClipToPadding(false);
+            setOverScrollMode(View.OVER_SCROLL_NEVER);
+        }
+        @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
+            if (getChildCount() == 0) return 0;
+            int w = getWidth(), at = getScrollX();
+            int max = Math.max(0, getChildAt(0).getRight() + getPaddingRight() - w);
+            int to = at + Fit.revealDelta(r.left - at, r.right - at, w, grow());
+            return Math.max(0, Math.min(max, to)) - at;
+        }
+    }
+
     public static ScrollView scroll(View inner) {
-        ScrollView s = new ScrollView(App.ctx);
-        s.setVerticalScrollBarEnabled(false);
-        s.setFillViewport(false);
-        s.setClipChildren(false);
-        s.setClipToPadding(false);
-        s.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        s.setVerticalFadingEdgeEnabled(true); s.setFadingEdgeLength(dp(26));
+        ScrollView s = new SafeScroll();
         int g = grow();
         s.setPadding(g, g, g, g);
         s.addView(inner, new FrameLayout.LayoutParams(-1, -2));
         return s;
     }
 
-    /** Themed indeterminate spinner: a soft track with an arc that turns and breathes. Draws only while visible, so it costs nothing when hidden. */
+    /** Circular indeterminate progress indicator: active arc and track separated by a small gap. Draws only while visible. */
     public static final class Spin extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); final RectF r = new RectF(); final int color;
         Spin(Context c, int color) { super(c); this.color = color; p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); }
         @Override protected void onDraw(Canvas c) {
             float w = Math.min(getWidth(), getHeight());
             if (w <= 0) return;
-            float sw = w * 0.1f, rad = (w - sw) / 2f, cx = getWidth() / 2f, cy = getHeight() / 2f;
+            float sw = w * 0.09f, rad = (w - sw) / 2f, cx = getWidth() / 2f, cy = getHeight() / 2f;
             p.setStrokeWidth(sw);
-            p.setColor((color & 0xFFFFFF) | 0x2E000000);
-            c.drawCircle(cx, cy, rad, p);
             long t = SystemClock.uptimeMillis();
             float breathe = 0.5f - 0.5f * (float) Math.cos(2 * Math.PI * (t % 1600) / 1600f);
-            float sweep = 28f + 212f * breathe, start = -90f + (t % 1100) / 1100f * 360f;
+            float sweep = 36f + 220f * breathe, start = -90f + (t % 1100) / 1100f * 360f;
+            float gap = (float) Math.toDegrees(sw * 1.9f / rad);
             r.set(cx - rad, cy - rad, cx + rad, cy + rad);
+            p.setColor(Theme.c(Theme.SC));
+            c.drawArc(r, start + sweep + gap, 360f - sweep - 2 * gap, false, p);
             p.setColor(color);
             c.drawArc(r, start, sweep, false, p);
             postInvalidateOnAnimation();
@@ -451,7 +528,7 @@ public final class UI {
         return s;
     }
 
-    /** Slim rounded gauge, 0..1 (storage used). Fills in with an animation the first time it is set. */
+    /** Linear progress indicator, 0..1: active track, gap, inactive track and a stop dot. Fills in with an animation when asked to. */
     public static final class Meter extends View {
         float frac, shown; final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); final RectF r = new RectF(); int fill = 0, track = 0; ValueAnimator va;
         Meter(Context c) { super(c); }
@@ -466,13 +543,47 @@ public final class UI {
         }
         @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); if (va != null) va.cancel(); }
         @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight(), rad = h / 2f;
-            p.setColor(track != 0 ? track : (Theme.c(Theme.OUTV) & 0xFFFFFF | 0x66000000)); r.set(0, 0, w, h); c.drawRoundRect(r, rad, rad, p);
-            if (shown > 0) { p.setColor(fill != 0 ? fill : frac > 0.92f ? Theme.c(Theme.ERR) : Theme.c(Theme.P)); r.set(0, 0, Math.max(h, w * shown), h); c.drawRoundRect(r, rad, rad, p); }
+            float w = getWidth(), h = getHeight(), rad = h / 2f, gap = dp(4);
+            int on = fill != 0 ? fill : frac > 0.92f ? Theme.c(Theme.ERR) : Theme.c(Theme.P);
+            float end = shown > 0 ? Math.max(h, w * shown) : 0;
+            float from = end > 0 ? end + gap : 0;
+            if (from < w - 1) {
+                p.setColor(track != 0 ? track : Theme.c(Theme.SC)); r.set(from, 0, w, h); c.drawRoundRect(r, rad, rad, p);
+                if (w - from > h * 1.5f) { p.setColor(on); c.drawCircle(w - rad, rad, rad * 0.55f, p); }
+            }
+            if (end > 0) { p.setColor(on); r.set(0, 0, end, h); c.drawRoundRect(r, rad, rad, p); }
         }
     }
 
-    public static void toast(String s) { Toast.makeText(App.ctx, s, Toast.LENGTH_SHORT).show(); }
+    private static View snack;
+
+    /** Snackbar: short message on the inverse surface at the bottom of the window. Call on the UI thread. */
+    public static void toast(String s) {
+        if (s == null || s.length() == 0) return;
+        ViewGroup host = (ViewGroup) App.ctx.findViewById(android.R.id.content);
+        if (host == null) { Toast.makeText(App.ctx, s, Toast.LENGTH_SHORT).show(); return; }
+        if (snack != null && snack.getParent() instanceof ViewGroup) ((ViewGroup) snack.getParent()).removeView(snack);
+        final TextView t = tv(s, 14, false, Theme.c(Theme.INV_ON_SURF));
+        t.setMaxLines(3); t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setMinimumHeight(dp(48)); t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(16), dp(14), dp(16), dp(14));
+        t.setBackground(rr(Theme.c(Theme.INV_SURF), 4));
+        t.setOutlineProvider(null);
+        t.setElevation(dp(8));   // above the screen, without a shadow
+        boolean narrow = Tiles.narrow();
+        if (!narrow) { t.setMinimumWidth(dp(344)); t.setMaxWidth(dp(600)); }
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(narrow ? -1 : -2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        p.setMargins(Math.max(dp(16), Theme.padX()), dp(16), Math.max(dp(16), Theme.padX()), Math.max(dp(16), Theme.padY()));
+        host.addView(t, p);
+        snack = t;
+        t.setAlpha(0f); t.setTranslationY(dp(24));
+        t.animate().alpha(1f).translationY(0).setDuration(SLOW).setInterpolator(EASE).start();
+        t.announceForAccessibility(s);
+        t.postDelayed(new Runnable() { @Override public void run() {
+            t.animate().alpha(0f).setDuration(FAST).withEndAction(new Runnable() { @Override public void run() {
+                if (t.getParent() instanceof ViewGroup) ((ViewGroup) t.getParent()).removeView(t); } }).start();
+        } }, Math.min(7000, 2500 + s.length() * 40L));
+    }
 
     public static String size(long b) {
         if (b < 1024) return b + " B";

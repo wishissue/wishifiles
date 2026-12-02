@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the first frame, before the app draws: the default palette's page colour -->
+    <color name="window">#F6F8FA</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
+</resources>

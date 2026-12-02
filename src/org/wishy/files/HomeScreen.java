@@ -19,9 +19,9 @@ public class HomeScreen extends Screen {
         // header: wordmark on the left, a permission nudge on the right when access is missing
         LinearLayout head = UI.hbox();
         head.setPadding(g, g, g, UI.dp(14));
-        LinearLayout nm = UI.vbox();
-        nm.addView(UI.brand("Wishi Files", 26, Theme.c(Theme.P)));
-        head.addView(nm, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.setMinimumHeight(UI.dp(64));
+        TextView name = UI.tv("Wishi Files", 28, true, Theme.c(Theme.ON_SURF)); name.setSingleLine(true); name.setPadding(0, 0, UI.dp(8), 0);
+        head.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
         final boolean access = Storage.hasAccess();
         if (!access && !narrow) head.addView(UI.chip(Icons.WARN, "Allow file access", false, new UI.Act() { @Override public void run() { Storage.request(a); } }));
         root.addView(head);
@@ -29,7 +29,7 @@ public class HomeScreen extends Screen {
         int cw = Tiles.contentW();
         final TileGrid grid = Tiles.grid(cw);
         if (!narrow) {
-            int availH = Theme.hPx - 2 * Theme.padY() - UI.dp(66);
+            int availH = Theme.hPx - 2 * Theme.padY() - UI.dp(Fit.HOME_HEAD);
             grid.rowH = Math.max(UI.dp(64), (availH - 3 * grid.gap) / 4);
         }
         grid.setPadding(g, 0, g, 0);
@@ -65,10 +65,10 @@ public class HomeScreen extends Screen {
         grid.add(in, narrow ? 2 : 4, narrow ? 2 : 1);
 
         // 4 & 5. Appearance, About
-        Tiles.Tile ap = Tiles.make(Prio.M, Tiles.QUIET, "Theme", Theme.labels[Theme.pal] + "  \u00b7  " + Theme.MODES[Theme.mode]).icon(Icons.TUNE).arrow();
+        Tiles.Tile ap = Tiles.make(Prio.M, Tiles.QUIET, "Theme", narrow ? Theme.labels[Theme.pal] : Theme.labels[Theme.pal] + "  \u00b7  " + Theme.MODES[Theme.mode]).icon(Icons.TUNE).arrow();
         ap.onTap(new UI.Act() { @Override public void run() { a.push(new ThemeScreen()); } });
         grid.add(ap, narrow ? 2 : 4, 1);
-        Tiles.Tile ab = Tiles.make(Prio.M, Tiles.QUIET, "About", "Version 1.4.0").icon(Icons.INFO).arrow();
+        Tiles.Tile ab = Tiles.make(Prio.M, Tiles.QUIET, "About", "Version 1.5.0").icon(Icons.INFO).arrow();
         ab.onTap(new UI.Act() { @Override public void run() { a.push(new AboutScreen()); } });
         grid.add(ab, narrow ? 2 : 4, 1);
 

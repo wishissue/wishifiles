@@ -1,46 +1,45 @@
 package org.wishy.files;
 
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Outline;
+import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
 
 /**
- * The tile: one tonal rounded surface with a glyph, a title and an optional subtitle / gauge. Every screen is built from these,
- * so Home, Files, Transfer, Install and About share the same shapes, colours and motion.
- * Hero is the primary container, Active is solid primary (something switched on), Warn is an error tint, and everything else
- * (Second, Neutral, Quiet) is a calm surface with a hairline outline.
+ * The tile: a Material 3 card with a glyph in an expressive shape, a title and an optional subtitle / progress indicator.
+ * Hero is the primary container, Second the secondary container, Neutral a filled card, Quiet an outlined card,
+ * Active solid primary (something switched on) and Warn the error container.
  */
 final class Tiles {
     static final int HERO = 0, SECOND = 1, NEUTRAL = 2, QUIET = 3, ACTIVE = 4, WARN = 5;
-    static final float[] TITLE = {13f, 16.5f, 21f, 27f}, SUB = {11.5f, 12.5f, 13.5f, 15f}, RAD = {16f, 20f, 26f, 30f};
-    static final int[] PAD = {10, 14, 18, 22};
+    static final float[] TITLE = {14f, 16f, 22f, 28f}, SUB = {12f, 13f, 14f, 14f}, RAD = {16f, 20f, 28f, 28f};
+    static final int[] PAD = {10, 16, 20, 24};
 
     static boolean narrow() { return Theme.wDp() < 720; }
 
-    static int bg(int k) {
-        switch (k) {
-            case HERO: return Theme.c(Theme.PC);
-            case ACTIVE: return Theme.c(Theme.P);
-            case WARN: return Theme.over(Theme.c(Theme.ERR), Theme.c(Theme.CONT), 0.22f);
-            default: return Theme.c(Theme.CONT);
-        }
+    private static final int[] BG = {Theme.PC, Theme.SC, Theme.CONT_H, Theme.SURF, Theme.P, Theme.ERRC};
+    private static final int[] FG = {Theme.ON_PC, Theme.ON_SC, Theme.ON_SURF, Theme.ON_SURF, Theme.ON_P, Theme.ON_ERRC};
+    private static final int[] GLYPH_BG = {Theme.P, Theme.S, Theme.PC, Theme.SC, Theme.ON_P, Theme.ERR};
+    private static final int[] GLYPH_FG = {Theme.ON_P, Theme.ON_S, Theme.ON_PC, Theme.ON_SC, Theme.P, Theme.ON_ERR};
+
+    static int bg(int k) { return Theme.c(BG[k]); }
+    /** Only the outlined card has a line. */
+    static int border(int k) { return k == QUIET ? Theme.c(Theme.OUTV) : 0; }
+    static int fg(int k) { return Theme.c(FG[k]); }
+    static int sub(int k) { return k == NEUTRAL || k == QUIET ? Theme.c(Theme.ON_SV) : fg(k); }
+    static int glyphBg(int k) { return Theme.c(GLYPH_BG[k]); }
+    static int glyphFg(int k) { return Theme.c(GLYPH_FG[k]); }
+    static Drawable surface(int k, float rad) { return UI.state(bg(k), fg(k), rad, rad, border(k)); }
+
+    /** Each destination gets its own shape, so tiles can be told apart at a glance. */
+    static int shapeFor(int icon) {
+        if (icon == Icons.SWAP || icon == Icons.POWER) return M3Shapes.SUNNY;
+        if (icon == Icons.INSTALL_FILL || icon == Icons.INSTALL) return M3Shapes.COOKIE9;
+        if (icon == Icons.TUNE) return M3Shapes.CLOVER;
+        if (icon == Icons.INFO) return M3Shapes.CIRCLE;
+        if (icon == Icons.WARN) return M3Shapes.SQUIRCLE;
+        return M3Shapes.COOKIE6;
     }
-    /** Calm surfaces (everything except Hero, Active and Warn) get a hairline outline instead of extra tone. */
-    static int border(int k) { return k == HERO || k == ACTIVE || k == WARN ? 0 : Theme.c(Theme.OUTV); }
-    static int fg(int k) {
-        switch (k) {
-            case HERO: return Theme.c(Theme.ON_PC);
-            case ACTIVE: return Theme.c(Theme.ON_P);
-            default: return Theme.c(Theme.ON_SURF);
-        }
-    }
-    static int sub(int k) { return k == ACTIVE ? Theme.alpha(Theme.c(Theme.ON_P), 0.82f) : k == HERO ? Theme.alpha(fg(k), 0.78f) : Theme.c(Theme.ON_SV); }
-    static int glyphBg(int k) { return k == ACTIVE ? Theme.c(Theme.ON_P) : k == QUIET ? Theme.c(Theme.PC) : k == WARN ? Theme.c(Theme.ERR) : Theme.c(Theme.P); }
-    static int glyphFg(int k) { return k == ACTIVE ? Theme.c(Theme.P) : k == QUIET ? Theme.c(Theme.ON_PC) : k == WARN ? Theme.c(Theme.BG) : Theme.c(Theme.ON_P); }
-    static int folderCol(int k) { return k == ACTIVE ? Theme.c(Theme.ON_P) : k == QUIET ? Theme.over(Theme.c(Theme.P), Theme.c(Theme.ON_SV), 0.55f) : Theme.c(Theme.P); }
 
     /** Columns of the grid and the span of a size class. */
     static int cols() { return narrow() ? 4 : 8; }
@@ -65,7 +64,7 @@ final class Tiles {
     static boolean horiz(int size) { return size == Prio.M || (size == Prio.S && !narrow()) || (size == Prio.XL && narrow()); }
 
     static float glyphDp(int size, boolean horiz) {
-        switch (size) { case Prio.S: return horiz ? 42 : 34; case Prio.M: return narrow() ? 40 : 48; case Prio.L: return 84; default: return horiz ? 112 : 128; }
+        switch (size) { case Prio.S: return horiz ? 42 : 34; case Prio.M: return narrow() ? 40 : 48; case Prio.L: return 84; default: return horiz ? 96 : 128; }
     }
 
     static final class Tile extends FrameLayout {
@@ -85,7 +84,7 @@ final class Tiles {
             box.setPadding(p, p, p, p);
             addView(box, new FrameLayout.LayoutParams(-1, -1));
             text = new LinearLayout(App.ctx); text.setOrientation(LinearLayout.VERTICAL);
-            title = UI.tv("", TITLE[size], true, fg(kind));
+            title = UI.tv("", TITLE[size], size < Prio.XL, fg(kind));
             title.setEllipsize(TextUtils.TruncateAt.END);
             if (size == Prio.S && !horiz) title.setMaxLines(2); else title.setSingleLine(true);
             text.addView(title);
@@ -101,7 +100,7 @@ final class Tiles {
                 View fill = new View(App.ctx); box.addView(fill, new LinearLayout.LayoutParams(1, 0, 1f));
                 box.addView(text, new LinearLayout.LayoutParams(-1, -2));
             }
-            setBackground(UI.tileSel(bg(kind), RAD[size], border(kind)));
+            setBackground(surface(kind, RAD[size]));
             UI.focusable(this, size == Prio.XL ? 1.025f : size == Prio.L ? 1.04f : 1.06f);
         }
 
@@ -127,10 +126,10 @@ final class Tiles {
             int g = UI.dp(glyphDp(size, horiz));
             iconBox = new FrameLayout(App.ctx);
             iconV = new Icons.IconView(App.ctx, id, glyphFg(kind));
-            int pad = Math.round(g * 0.2f);
+            int pad = Math.round(g * 0.24f);
             iconV.setPadding(pad, pad, pad, pad);
             iconBox.addView(iconV, new FrameLayout.LayoutParams(-1, -1));
-            iconBox.setBackground(UI.rr(glyphBg(kind), Math.max(11, glyphDp(size, horiz) * 0.28f)));
+            iconBox.setBackground(new ShapeBg(shapeFor(id), glyphBg(kind)));
             addGlyph(iconBox, g);
             return this;
         }
@@ -139,7 +138,7 @@ final class Tiles {
         Tile folder(int items) {
             folderGlyph = true;
             int g = Math.round(UI.dp(glyphDp(size, horiz)) * 1.18f);
-            folder = new FolderGlyph(App.ctx, folderCol(kind), items);
+            folder = new FolderGlyph(App.ctx, glyphBg(kind), items);
             addGlyph(folder, g);
             return this;
         }
@@ -159,19 +158,16 @@ final class Tiles {
             return this;
         }
 
-        /** Small circular chevron in the corner (large tiles) or at the end (medium tiles). */
+        /** Chevron in the corner (large tiles) or at the end (medium tiles). */
         Tile arrow() {
             if (size == Prio.S || (size == Prio.M && narrow())) return this;   // no room beside the text on a phone
-            int d = UI.dp(size == Prio.M ? 30 : 36);
+            int d = UI.dp(24);
             FrameLayout a = new FrameLayout(App.ctx);
-            a.setBackground(UI.rr(Theme.alpha(fg(kind), 0.10f), 11));
-            arrow = new Icons.IconView(App.ctx, Icons.CHEVRON, fg(kind));
-            int pd = UI.dp(6);
-            arrow.setPadding(pd, pd, pd, pd);
+            arrow = new Icons.IconView(App.ctx, Icons.CHEVRON, sub(kind));
             a.addView(arrow, new FrameLayout.LayoutParams(-1, -1));
-            int m = UI.dp(PAD[size] - 2 < 8 ? 8 : PAD[size] - 2);
+            int m = UI.dp(PAD[size]);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(d, d, size == Prio.M ? (Gravity.END | Gravity.CENTER_VERTICAL) : (Gravity.END | Gravity.TOP));
-            lp.setMargins(0, m, m, 0);
+            lp.setMargins(0, size == Prio.M ? 0 : m, size == Prio.M ? UI.dp(12) : m, 0);
             arrowBox = a;
             addView(a, lp);
             return this;
@@ -180,11 +176,12 @@ final class Tiles {
         /** Selected tiles show a check; it pops in with a small overshoot. */
         void selected(boolean on) {
             setActivated(on);
+            title.setTextColor(on ? Theme.c(Theme.ON_SC) : fg(kind)); subTv.setTextColor(on ? Theme.c(Theme.ON_SC) : sub(kind));
             if (check == null && on) {
                 int d = UI.dp(size == Prio.S ? 24 : 30);
-                Icons.IconView c = new Icons.IconView(App.ctx, Icons.CHECKED, Theme.c(Theme.P));
-                c.setBackground(UI.rr(Theme.c(Theme.ON_P), 40));
-                c.setPadding(0, 0, 0, 0);
+                Icons.IconView c = new Icons.IconView(App.ctx, Icons.CHECK, Theme.c(Theme.ON_P));
+                c.setBackground(UI.rr(Theme.c(Theme.P), 40));
+                int cp = UI.dp(4); c.setPadding(cp, cp, cp, cp);
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(d, d, Gravity.END | Gravity.TOP);
                 int m = UI.dp(size == Prio.S ? 5 : 10);
                 lp.setMargins(0, m, m, 0);
@@ -199,18 +196,24 @@ final class Tiles {
         /** Re-tone the tile in place (e.g. Transfer switching on). */
         void kind(int k) {
             kind = k;
-            setBackground(UI.tileSel(bg(k), RAD[size], border(k)));
+            setBackground(surface(k, RAD[size]));
             title.setTextColor(fg(k)); subTv.setTextColor(sub(k));
-            if (iconBox != null) { iconBox.setBackground(UI.rr(glyphBg(k), Math.max(11, glyphDp(size, horiz) * 0.28f))); iconV.set(iconId, glyphFg(k)); }
-            if (folder != null) folder.set(folderCol(k), folder.isEmpty() ? 0 : 1);
-            if (arrow != null) { arrow.set(Icons.CHEVRON, fg(k)); arrowBox.setBackground(UI.rr(Theme.alpha(fg(k), 0.10f), 11)); }
+            if (iconBox != null) { iconBox.setBackground(new ShapeBg(shapeFor(iconId), glyphBg(k))); iconV.set(iconId, glyphFg(k)); }
+            if (folder != null) folder.set(glyphBg(k), folder.isEmpty() ? 0 : 1);
+            if (arrow != null) arrow.set(Icons.CHEVRON, sub(k));
             if (meter != null) meter.colors(k == ACTIVE ? Theme.c(Theme.ON_P) : Theme.c(Theme.P), Theme.alpha(fg(k), 0.16f));
         }
 
-        /** Tap: if there is a folder glyph its flap swings open first, then [a] runs (the screen change follows the motion). */
+        private boolean waiting;
+
+        /** Tap: if there is a folder glyph it opens first, then [a] runs (the screen change follows the motion). A second press is ignored. */
         Tile onTap(final UI.Act a) {
             setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) {
-                if (folder != null) { folder.openTo(1f); postDelayed(new Runnable() { @Override public void run() { a.run(); } }, 190); }
+                if (folder != null) {
+                    if (waiting) return;
+                    waiting = true; folder.openTo(1f);
+                    postDelayed(new Runnable() { @Override public void run() { waiting = false; if (isAttachedToWindow() && isEnabled()) a.run(); } }, UI.MEDIUM);
+                }
                 else { UI.pop(x); a.run(); }
             } });
             return this;
@@ -234,13 +237,13 @@ final class Tiles {
     static View info(int icon, String label, String value) {
         LinearLayout t = new LinearLayout(App.ctx);
         t.setOrientation(LinearLayout.HORIZONTAL); t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(UI.dp(14), UI.dp(10), UI.dp(14), UI.dp(10));
-        t.setBackground(UI.tileSel(Theme.c(Theme.CONT), 22, Theme.c(Theme.OUTV)));
-        View ic = UI.iconTile(icon, 40, Theme.c(Theme.PC), Theme.c(Theme.ON_PC));
+        t.setPadding(UI.dp(16), UI.dp(12), UI.dp(16), UI.dp(12));
+        t.setBackground(UI.rr(Theme.c(Theme.CONT), 20));
+        View ic = UI.iconTile(icon, 40, Theme.c(Theme.SC), Theme.c(Theme.ON_SC));
         t.addView(ic);
-        LinearLayout c = UI.vbox(); c.setPadding(UI.dp(12), 0, 0, 0);
-        TextView l = UI.tv(label, 12, false, Theme.c(Theme.ON_SV)); l.setSingleLine(true);
-        TextView v = UI.tv(value, 14, true, Theme.c(Theme.ON_SURF)); v.setMaxLines(2); v.setEllipsize(TextUtils.TruncateAt.END); v.setPadding(0, UI.dp(2), 0, 0);
+        LinearLayout c = UI.vbox(); c.setPadding(UI.dp(16), 0, 0, 0);
+        TextView l = UI.tv(label, 12, true, Theme.c(Theme.ON_SV)); l.setSingleLine(true);
+        TextView v = UI.tv(value, 14, false, Theme.c(Theme.ON_SURF)); v.setMaxLines(2); v.setEllipsize(TextUtils.TruncateAt.END); v.setPadding(0, UI.dp(4), 0, 0);
         c.addView(l); c.addView(v);
         t.addView(c, new LinearLayout.LayoutParams(0, -2, 1f));
         return t;

@@ -24,6 +24,9 @@ public class ImageScreen extends Screen {
 
     @Override boolean wantsKeys() { return !problemShown; }
 
+    /** The solid bar behind the title and controls, over the picture or video. */
+    static final int SCRIM = 0xB3000000;
+
     // ---------- the zoomable surface ----------
     static final class ZoomView extends View {
         Bitmap bmp; float z = 1f, px, py; final Matrix m = new Matrix(); final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -111,13 +114,13 @@ public class ImageScreen extends Screen {
         spinner.setVisibility(View.GONE);
 
         top = UI.hbox();
-        top.setPadding(Theme.padX(), Theme.padY(), Theme.padX(), UI.dp(24));
-        top.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xCC000000, 0x00000000}));
-        View back = UI.chip(Icons.BACK, "Back", false, new UI.Act() { @Override public void run() { a.pop(); } });
+        top.setPadding(Theme.padX(), Theme.padY(), Theme.padX(), UI.dp(12));
+        top.setBackgroundColor(SCRIM);
+        View back = UI.iconButton(Icons.BACK, 0x00000000, 0xFFFFFFFF, new UI.Act() { @Override public void run() { a.pop(); } });
         back.setFocusable(false);
         top.addView(back);
-        LinearLayout tl = UI.vbox(); tl.setPadding(UI.dp(18), 0, UI.dp(12), 0);
-        title = UI.tv("", 18, true, 0xFFFFFFFF); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        LinearLayout tl = UI.vbox(); tl.setPadding(UI.dp(12), 0, UI.dp(12), 0);
+        title = UI.tv("", 22, false, 0xFFFFFFFF); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         count = UI.tv("", 13, false, 0xFFC9C9CF); count.setPadding(0, UI.dp(3), 0, 0);
         tl.addView(title); tl.addView(count);
         top.addView(tl, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -136,8 +139,8 @@ public class ImageScreen extends Screen {
 
     private void fade(final View v, final boolean show) {
         if (v == null) return;
-        if (show) { v.setVisibility(View.VISIBLE); v.animate().alpha(1f).setDuration(180).start(); }
-        else v.animate().alpha(0f).setDuration(260).withEndAction(new Runnable() { @Override public void run() { if (v.getAlpha() == 0f) v.setVisibility(View.INVISIBLE); } }).start();
+        if (show) { v.setVisibility(View.VISIBLE); v.animate().alpha(1f).setDuration(UI.MEDIUM).start(); }
+        else v.animate().alpha(0f).setDuration(UI.SLOW).withEndAction(new Runnable() { @Override public void run() { if (v.getAlpha() == 0f) v.setVisibility(View.INVISIBLE); } }).start();
     }
 
     private boolean chromeOn() { return top.getVisibility() == View.VISIBLE && top.getAlpha() > 0.5f; }

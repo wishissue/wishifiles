@@ -1,29 +1,34 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light"><meta name="referrer" content="no-referrer"><title>Wishi Files</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%20width%3D%22512%22%20height%3D%22512%22%20role%3D%22img%22%20aria-label%3D%22Variant%201%3A%20Terracotta%20Primary%20High%20Contrast%20%28Transparent%20Background%29%22%3E%3Cpath%20d%3D%22M%2076%20154%20C%2076%20116%20106%2086%20144%2086%20L%20204%2086%20C%20217%2086%20229%2092%20237%20102%20L%20258%20130%20C%20266%20140%20278%20146%20291%20146%20L%20396%20146%20C%20418%20146%20436%20164%20436%20186%20L%20436%20216%20L%2076%20216%20Z%22%20fill%3D%22%23FFDBCF%22%20/%3E%3Cpath%20d%3D%22M%2076%20186%20C%2076%20162%2096%20142%20120%20142%20L%20200%20142%20C%20213%20142%20225%20148%20233%20158%20L%20252%20184%20C%20260%20194%20272%20200%20285%20200%20L%20396%20200%20C%20418%20200%20436%20218%20436%20240%20L%20436%20384%20C%20436%20408%20416%20428%20392%20428%20L%20120%20428%20C%2096%20428%2076%20408%2076%20384%20Z%22%20fill%3D%22%23EBE2D6%22%20stroke%3D%22%231F1A16%22%20stroke-width%3D%2230%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20/%3E%3Cpath%20d%3D%22M%2076%20186%20L%2076%20150%20C%2076%20114.65%20104.65%2086%20140%2086%20L%20204%2086%20C%20217%2086%20229%2092%20237%20102%20L%20258%20130%20C%20266%20140%20278%20146%20291%20146%20L%20396%20146%20C%20418%20146%20436%20164%20436%20186%20L%20436%20240%22%20fill%3D%22none%22%20stroke%3D%22%231F1A16%22%20stroke-width%3D%2230%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20/%3E%3Ccircle%20cx%3D%22256%22%20cy%3D%22312%22%20r%3D%2274%22%20fill%3D%22%23FFDBCF%22%20stroke%3D%22%23A8330F%22%20stroke-width%3D%2226%22%20/%3E%3Crect%20x%3D%22215%22%20y%3D%22299%22%20width%3D%2282%22%20height%3D%2226%22%20rx%3D%2213%22%20fill%3D%22%23A8330F%22%20/%3E%3C/svg%3E">
 <style nonce="{{NONCE}}">{{CSS}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;font:15px/1.5 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--on);min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-main{max-width:720px;margin:0 auto;padding:22px 18px 60px}
-header{display:flex;align-items:center;gap:14px;margin:6px 0 22px}
-h1{font-size:24px;margin:0;font-weight:800;letter-spacing:-.01em}.sub{color:var(--onsv);font-size:13.5px}
-.pill{margin-left:auto;font-weight:600;font-size:12.5px;padding:6px 12px;border-radius:99px;background:var(--cth);color:var(--onsv);white-space:nowrap}
-.pill.ok{background:var(--pc);color:var(--onpc)}.pill.bad{background:var(--err);color:#fff}
-.card{background:var(--ct);border:1px solid var(--out);border-radius:20px;padding:20px;margin-bottom:16px}
-h2{font-size:14px;font-weight:700;color:var(--p);margin:0 0 14px}
-.drop{border:2px dashed var(--out);border-radius:16px;padding:32px 16px;text-align:center;transition:.2s;cursor:pointer}.drop:focus-visible{outline:3px solid var(--p);outline-offset:3px}.card{animation:rise .4s cubic-bezier(.2,0,0,1) both}.card+.card{animation-delay:.07s}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
-.drop.over{border-color:var(--p);background:var(--pc);color:var(--onpc)}
-.drop b{display:block;font-size:17px;margin:8px 0 2px}
-button,.btn{font:inherit;font-weight:600;border:0;border-radius:14px;min-height:44px;padding:11px 20px;background:var(--p);color:var(--onp);cursor:pointer;text-decoration:none;display:inline-block;transition:transform .15s}
-button:active,.btn:active{transform:scale(.96)}button:focus-visible,.btn:focus-visible{outline:3px solid var(--p);outline-offset:3px}@media (hover:hover){button:hover,.btn:hover{filter:brightness(1.08)}}button.ghost{background:var(--cth);color:var(--on)}
-.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--cth)}.item:first-of-type{border-top:0}
-.info{flex:1;min-width:0}.name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meta{font-size:12.5px;color:var(--onsv)}
-.bar{height:6px;border-radius:9px;background:var(--cth);margin-top:7px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--p);border-radius:9px;transition:width .2s}
-.err{color:var(--err)}.mt{margin-top:8px}.c{text-align:center}.empty{color:var(--onsv);text-align:center;padding:10px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Material 3: colour roles come from the app theme above; Roboto type scale, shape scale and state layers below */
+body{margin:0;font:14px/20px Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--on);min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:720px;margin:0 auto;padding:16px 16px 56px}
+header{display:flex;align-items:center;gap:16px;min-height:64px;margin:0 0 16px}
+h1{font-size:22px;line-height:28px;margin:0;font-weight:400}.sub{color:var(--onsv);font-size:14px}
+.pill{margin-left:auto;font-weight:500;font-size:14px;height:32px;line-height:30px;padding:0 16px;border-radius:8px;border:1px solid var(--out);color:var(--onsv);white-space:nowrap}
+.pill.ok{background:var(--sc);border-color:transparent;color:var(--onsc)}.pill.bad{background:var(--errc);border-color:transparent;color:var(--onerrc)}
+.card{background:var(--ctl);border-radius:28px;padding:20px;margin-bottom:16px;animation:rise .4s cubic-bezier(.2,0,0,1) both}.card+.card{animation-delay:.07s}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+h2{font-size:16px;line-height:24px;font-weight:500;color:var(--p);margin:0 0 16px}
+.drop{border:1px dashed var(--ol);border-radius:20px;padding:32px 16px;text-align:center;transition:background-color .2s,border-color .2s;cursor:pointer}.drop:focus-visible{outline:3px solid var(--p);outline-offset:2px}
+.drop svg{width:64px;height:64px;padding:16px;border-radius:50%;background:var(--pc);color:var(--onpc)}
+.drop.over{border-color:var(--p);background:var(--pc);color:var(--onpc)}.drop.over .sub{color:var(--onpc)}
+.drop b{display:block;font-size:16px;line-height:24px;font-weight:500;margin:12px 0 4px}
+button,.btn{font:500 14px/20px Roboto,system-ui,sans-serif;border:0;border-radius:20px;min-height:40px;padding:10px 24px;background:var(--p);color:var(--onp);cursor:pointer;text-decoration:none;display:inline-block;transition:box-shadow .2s,border-radius .2s}
+button:active,.btn:active{border-radius:12px}button:focus-visible,.btn:focus-visible{outline:3px solid var(--p);outline-offset:2px}@media (hover:hover){button:hover,.btn:hover{box-shadow:inset 0 0 0 40px color-mix(in srgb,var(--onp) 8%,transparent),0 1px 3px rgba(0,0,0,.3)}}button.ghost{background:var(--sc);color:var(--onsc)}
+/* segmented list */
+.item{display:flex;align-items:center;gap:16px;min-height:72px;padding:12px 16px;background:var(--ct);border-radius:4px;margin-top:2px}.item:first-of-type{border-top-left-radius:20px;border-top-right-radius:20px;margin-top:0}.item:last-of-type{border-bottom-left-radius:20px;border-bottom-right-radius:20px}
+.info{flex:1;min-width:0}.name{font-size:16px;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meta{font-size:14px;color:var(--onsv)}
+/* linear progress indicator */
+.bar{height:4px;border-radius:2px;background:var(--sc);margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--p);border-radius:2px;transition:width .2s}
+.err{color:var(--err)}.mt{margin-top:8px}.c{text-align:center}.empty{color:var(--onsv);text-align:center;padding:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body><main>
 <header><div><h1>Wishi Files</h1><div class="sub">Connected to {{DEVICE}}</div></div><span id="st" class="pill" role="status" aria-live="polite">Connecting…</span></header>
 <section class="card"><h2>Send to TV</h2>
-<div id="drop" class="drop" tabindex="0" role="button"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg><b>Drop files here</b><span class="sub">or tap to choose. Big files resume if Wi-Fi drops.</span></div>
+<div id="drop" class="drop" tabindex="0" role="button"><svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M220-160q-24 0-42-18t-18-42v-113q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v113h520v-113q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v113q0 24-18 42t-42 18H220Zm230-524-99 99q-8.8 9-20.9 8.5-12.1-.5-21.49-9.5-8.61-9-8.61-21.5t9-21.5l150-150q5-5 10.13-7 5.14-2 11-2 5.87 0 10.87 2 5 2 10 7l151 151q9 9 9 21t-8.61 21q-9.39 9-21.89 9t-21.5-9l-99-98v341q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-341Z"/></svg><b>Drop files here</b><span class="sub">or tap to choose. Big files resume if Wi-Fi drops.</span></div>
 <input id="pick" type="file" multiple hidden><div id="up" class="mt"></div></section>
 <section class="card"><h2>From TV</h2><div id="dl"><div class="empty">Nothing shared yet. On the TV, choose “Share on network” for a file.</div></div></section>
 <p class="sub c">Private, local-only transfer. Nothing leaves your network.</p></main>

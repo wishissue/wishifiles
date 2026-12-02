@@ -1,0 +1,90 @@
+# Builds, signs and publishes a new APK release on every push.
+#
+# One-time setup: Settings > Secrets and variables > Actions > New repository secret
+#   KEYSTORE_BASE64    the release keystore, base64 encoded:  base64 -w0 release.keystore
+#   KEYSTORE_PASSWORD  the keystore password
+#   KEY_ALIAS          the key alias in that keystore
+#   KEY_PASSWORD       the key password (leave unset if it is the same as the keystore password)
+# Also set Settings > Actions > General > Workflow permissions to "Read and write permissions".
+# Without KEYSTORE_BASE64 the build still works but is signed with a throwaway key, so it cannot update an installed copy.
+name: Build and release
+
+on:
+  push:
+    branches: ["**"]
+    tags-ignore: ["**"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Android build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends aapt dalvik-exchange zipalign apksigner android-sdk-platform-23 default-jdk-headless python3
+
+      - name: Work out the version
+        id: ver
+        run: |
+          NAME=$(cat VERSION)
+          CODE=$((100 + GITHUB_RUN_NUMBER))
+          BRANCH=${GITHUB_REF_NAME//[^A-Za-z0-9._-]/-}
+          if [ "$GITHUB_REF_NAME" = "${{ github.event.repository.default_branch }}" ]; then TAG="v$NAME.$GITHUB_RUN_NUMBER"; else TAG="v$NAME.$GITHUB_RUN_NUMBER-$BRANCH"; fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"; echo "code=$CODE" >> "$GITHUB_OUTPUT"; echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "KS_PASS=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${KEY_ALIAS:-wishi}" >> "$GITHUB_ENV"
+            echo "KEY_PASS=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+          else
+            echo "::warning::KEYSTORE_BASE64 is not set. Signing with a throwaway key: this APK cannot update an app installed from another build."
+            echo "KEYSTORE=$RUNNER_TEMP/throwaway.keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        env:
+          VERSION_NAME: ${{ steps.ver.outputs.name }}
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
+        run: |
+          ./build.sh
+          mkdir -p dist
+          cp build/WishiFiles.apk "dist/WishiFiles-${VERSION_NAME}-build${GITHUB_RUN_NUMBER}.apk"
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+
+      - name: Check the APK
+        run: |
+          aapt dump badging dist/*.apk | head -3
+          apksigner verify --verbose dist/*.apk | head -4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WishiFiles-apk
+          path: dist/
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          LATEST=""
+          [ "$GITHUB_REF_NAME" = "${{ github.event.repository.default_branch }}" ] || LATEST="--prerelease"
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Wishi Files $TAG" --generate-notes $LATEST

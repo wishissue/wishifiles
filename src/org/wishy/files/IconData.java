@@ -10,7 +10,7 @@ final class IconData {
 
     static final class Layer { int alpha; boolean stroke; byte[] ops; float[] pts; }
 
-    /** icons[i] = the layers of icon i, bottom layer first. Each layer is filled or stroked (Lucide icons are strokes). */
+    /** icons[i] = the layers of icon i, bottom layer first. Each layer is filled or stroked. */
     static Layer[][] read(InputStream is) throws IOException {
         DataInputStream d = new DataInputStream(is);
         int n = d.readUnsignedShort();

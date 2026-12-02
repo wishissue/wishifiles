@@ -1,5 +1,11 @@
 <p align="center">
-  <img src="images/readme/hero.svg" alt="Wishi Files, a tiny, private file manager for Android TV and phones. Under 200 KB, no ads, no accounts, no cloud." width="100%">
+  <img src="images/wishifiles1.svg" alt="Wishi Files icon" width="96">
+</p>
+
+<h1 align="center">Wishi Files</h1>
+
+<p align="center">
+  <img src="images/store/banner-1-every-file.png" alt="Every file: the photo viewer, music player, file selection and storage screens" width="100%">
 </p>
 
 <br>
@@ -20,7 +26,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Android-6%2B%20%7C%20Android%20TV-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 6+ and Android TV">
   <img src="https://img.shields.io/badge/Made%20with-Java-ED8B00?style=flat-square&logo=openjdk&logoColor=white" alt="Made with Java">
-  <img src="https://img.shields.io/badge/License-GPL--3.0-1560D4?style=flat-square" alt="GPL-3.0 license">
+  <img src="https://img.shields.io/badge/License-GPL--3.0-A8330F?style=flat-square" alt="GPL-3.0 license">
 </p>
 
 <p align="center">
@@ -39,16 +45,18 @@
 ## Screenshots
 
 <p align="center">
-  <img src="images/tv-home.png" alt="Home screen with Files, Transfer, Install, Theme and About tiles" width="100%">
+  <img src="images/store/banner-2-send-anything.png" alt="Send it over: the transfer screen with its QR code, the web page it serves, and received files" width="100%">
 </p>
 
-<table>
-  <tr>
-    <td width="33%" align="center"><img src="images/tv-files.png" alt="Storage and shortcuts" width="100%"><br><sub>Storage</sub></td>
-    <td width="33%" align="center"><img src="images/tv-folder.png" alt="Inside a folder" width="100%"><br><sub>Inside a folder</sub></td>
-    <td width="33%" align="center"><img src="images/tv-transfer.png" alt="Transfer" width="100%"><br><sub>Transfer</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="images/store/banner-3-install-safely.png" alt="Install safely: the list of app files, compatibility checks, blocked installs and success" width="100%">
+</p>
+
+<p align="center">
+  <img src="images/store/banner-4-truly-yours.png" alt="Truly yours: the theme picker, the home screen in other themes, and privacy settings" width="100%">
+</p>
+
+<p align="center"><sub>App screens are mockups with sample data. The web page in the second banner is a browser capture.</sub></p>
 
 <br>
 
@@ -89,7 +97,7 @@ Most TV file managers are heavy, ad-supported or awkward with a remote, and movi
 | **Folders you can read at a glance** | The folders you use most are the biggest and sit highest, like quick settings. An empty folder looks hollow, a full one shows papers peeking out. |
 | **Phone to TV with a QR code** | Scan it, pick files in any browser, done. No app on the other device. |
 | **Private** | No Google services, no telemetry, nothing leaves your network. |
-| **Tiny and open source** | The whole app is under 200 KB, built with plain Android views. No AndroidX, no libraries. |
+| **Tiny and open source** | The whole app is under 250 KB, built with plain Android views. No AndroidX, no libraries. |
 
 <details>
 <summary><b>Files</b></summary>
@@ -130,9 +138,10 @@ Most TV file managers are heavy, ad-supported or awkward with a remote, and movi
 <br>
 
 - Shows up as a file chooser in other apps (Choose a file / Open from): pick a file in Wishi Files and it goes back to the app that asked, filtered to the file types that app accepts
-- WishIssue design system: blue-led colour tokens, Plus Jakarta Sans, a Bagel Fat One wordmark and Lucide icons. Follows the system light or dark setting on first run
-- 45 colour themes in Dark, Light, Dusk and AMOLED (WishIssue Blue is the default)
-- Calm surfaces with hairline outlines, staggered tile entrance, focus zoom and ring, animated storage gauges, ripples on touch
+- Material 3: the full set of colour roles, the type and shape scales, state layers, a 3dp focus indicator for remotes, segmented lists, bottom sheets, snackbars and the system Roboto typeface
+- Material 3 Expressive shapes and Material Symbols Rounded icons, taken from [Orion Store](https://github.com/RookieEnough/Orion-Store)
+- 47 colour themes in Dark, Light, Dusk and AMOLED (the Wishy Apps palette from the website is the default, Expressive is second), plus a wallpaper-based Dynamic theme on Android 12 and newer
+- Follows the system light or dark setting on first run
 
 </details>
 
@@ -174,13 +183,30 @@ The signed APK is written to `build/WishiFiles.apk`. A debug-grade keystore is g
 
 There is no Gradle. That keeps the build dependency-free and the APK tiny.
 
-**Rebuild the icons**
+**Automatic releases**
 
-Icons are Lucide, packed into one 10 KB asset of stroked vector paths.
+Every push runs `.github/workflows/release.yml`, which builds and signs the APK and publishes it as a GitHub release (pushes to other branches become pre-releases). The version number comes from `VERSION`, the build number is added to it. Add these repository secrets once so the APK is signed with your own key and can update earlier installs:
+
+| Secret | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | your keystore, from `base64 -w0 release.keystore` |
+| `KEYSTORE_PASSWORD` | the keystore password |
+| `KEY_ALIAS` | the key alias |
+| `KEY_PASSWORD` | the key password (optional if it matches the keystore password) |
+
+Also set Settings > Actions > General > Workflow permissions to "Read and write permissions". Without the secrets the build still runs but is signed with a throwaway key.
+
+**Rebuild the design assets**
+
+The generated files are checked in, so this is only needed when changing them. All three scripts read an [Orion Store](https://github.com/RookieEnough/Orion-Store) checkout.
 
 ```bash
-npm i lucide-static
-python3 tools/build_icons.py node_modules/lucide-static/icons
+npm i @material-symbols/svg-400 @material/material-color-utilities@0.4.0 esbuild
+npx esbuild node_modules/@material/material-color-utilities/index.js --bundle --format=esm --platform=node --outfile=mcu.mjs
+node tools/build_themes.mjs mcu.mjs ../Orion-Store          # assets/themes.bin
+python3 tools/build_icons.py ../Orion-Store node_modules/@material-symbols/svg-400/rounded   # assets/icons.bin
+python3 tools/build_shapes.py ../Orion-Store                # M3Shapes.java
+python3 tools/build_launcher.py roboto-latin-500-normal.woff2   # launcher icons from images/wishifiles1.svg
 ```
 
 </details>
@@ -211,6 +237,7 @@ Logic below the UI is tested on a desktop JVM and headless Chromium (see `tests/
 | Web page in Chromium: 12 MB upload with a dropped connection, shared download | byte-identical |
 | APK parser vs `aapt dump badging` and crafted edge cases | all correct |
 | File operations (copy, move, delete, collisions, cancel, search, sort) | 10/10 pass |
+| Layout rules (scale, safe margins, focus zoom, dialog and QR sizes) on 24 screen sizes, phone and TV | all pass |
 | Build: aligned and signed, `apksigner verify` v1/v2/v3 | OK |
 
 </details>
@@ -247,11 +274,12 @@ Wishi Files is free, has no ads and no tracking. If it is useful to you, a tip h
 
 ## Credits
 
-- [Wishy Browser](https://github.com/wishissue/WishyBrowser): design language, themes and pages (GPL-3.0)
-- [Lucide](https://lucide.dev): icons (ISC), also used for the tiles in this README
-- [Material Color Utilities](https://github.com/material-foundation/material-color-utilities): the colour themes (Apache-2.0)
-- [Plus Jakarta Sans](https://fonts.google.com/specimen/Plus+Jakarta+Sans): typeface (OFL-1.1)
-- [Bagel Fat One](https://fonts.google.com/specimen/Bagel+Fat+One): wordmark typeface (OFL-1.1)
+- [Wishy Browser](https://github.com/wishissue/WishyBrowser): pages and palette list (GPL-3.0)
+- [Orion Store](https://github.com/RookieEnough/Orion-Store): 14 colour palettes, expressive shapes and icon paths (GPL-3.0)
+- [Material Symbols](https://github.com/google/material-design-icons): icons (Apache-2.0)
+- [Material Color Utilities](https://github.com/material-foundation/material-color-utilities): the other colour themes (Apache-2.0)
+- [Wishy Apps](https://github.com/wishissue/wishy-apps): the default colour palette, taken from the website
+- [Expressive Kit](https://github.com/dinoy-raj/material-3-expressive-skill): colour tokens behind the Expressive palette (MIT, Copyright (c) 2026 Dinoy Raj)
 - Studied for behaviour only, no code copied: Fossify File Manager, Aurora Store, dropX, android-wifi-fileserver
 
 ## License

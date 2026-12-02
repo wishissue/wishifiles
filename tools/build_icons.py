@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Builds assets/icons.bin from Lucide (ISC licence, https://lucide.dev), the icon family of the WishIssue design system.
+"""Builds assets/icons.bin from Material Symbols Rounded (Apache-2.0).
 
-    npm i lucide-static                 (in any scratch dir)
-    python3 tools/build_icons.py <path to node_modules/lucide-static/icons> [out.bin]
+Glyphs that Orion Store ships are read from its generated Symbols.kt (the same paths its UI draws);
+the few it does not have come from the @material-symbols/svg-400 npm package.
 
-Lucide icons are 24x24 outlines drawn with a 2 unit round-capped stroke. They are rescaled to a 256 grid and stored as stroked layers,
-so the app draws them with a round Paint stroke (no SVG parser at runtime, and the weight stays crisp at any size).
+    npm i @material-symbols/svg-400            (in any scratch dir)
+    python3 tools/build_icons.py <Orion-Store checkout> <scratch>/node_modules/@material-symbols/svg-400/rounded [out.bin]
+
+The 960 unit icons are rescaled to a 256 grid and stored as filled path layers, so there is no SVG parser at runtime.
 Paths are flattened to absolute M/L/Q/C/Z and written as zig-zag varint deltas in 1/16 units.
 
 File format:  u16 iconCount, then per icon: u8 layers, then per layer: u8 alpha, u8 style (0 fill, 1 stroke), u16 opCount, opCount op bytes
@@ -13,29 +15,30 @@ File format:  u16 iconCount, then per icon: u8 layers, then per layer: u8 alpha,
 """
 import math, re, struct, sys, os, xml.etree.ElementTree as ET
 
-# (name used by Icons.java, lucide icon)  -- ORDER MUST MATCH the id constants in Icons.java
+# (name used by Icons.java, Orion Sym name or None, Material Symbols file)  -- ORDER MUST MATCH the id constants in Icons.java
 SPEC = [
-    ("FOLDER", "folder"), ("FILE", "file"), ("IMAGE", "image"), ("VIDEO", "film"), ("AUDIO", "music"),
-    ("APK", "app-window"), ("DOC", "file-text"), ("HTML", "file-code"), ("ZIP", "file-archive"), ("PDF", "file-type"),
-    ("USB", "usb"), ("TV", "tv"), ("SEARCH", "search"), ("SORT", "arrow-up-down"), ("NEWFOLDER", "folder-plus"),
-    ("BACK", "arrow-left"), ("SWAP", "arrow-left-right"), ("INSTALL", "download"), ("TUNE", "palette"), ("INFO", "info"),
-    ("HEART", "heart"), ("SHIELD", "shield-check"), ("CODE", "code-xml"), ("GLOBE", "globe"), ("CHECK", "check"),
-    ("COPY", "copy"), ("CUT", "scissors"), ("PASTE", "clipboard-paste"), ("TRASH", "trash-2"), ("EDIT", "pencil"),
-    ("SHARE", "share-2"), ("WIFI", "wifi"), ("REFRESH", "refresh-cw"), ("CLOSE", "x"), ("MORE", "ellipsis-vertical"),
-    ("PLAY", "play"), ("UP", "arrow-up"), ("HOME", "house"), ("SELECT", "list-checks"), ("STOP", "square"),
-    ("UPLOAD", "upload"), ("CHEVRON", "chevron-right"), ("PAUSE", "pause"), ("PREV", "skip-back"), ("NEXT", "skip-forward"),
-    ("WARN", "triangle-alert"), ("CHECKED", "circle-check"), ("ERROR", "circle-alert"), ("EYE", "eye"), ("EYE_OFF", "eye-off"),
-    ("STORAGE", "hard-drive"), ("FOLDER_OPEN", "folder-open"), ("CPU", "cpu"), ("PACKAGE", "package"),
-    ("GRID", "layout-grid"), ("LIST", "list"), ("GEAR", "settings"),
-    # 1.3 additions
-    ("FOLDER_LINE", "folder"), ("DOWNLOADS", "folder-down"), ("PICTURES", "images"), ("MOVIES", "clapperboard"),
-    ("MUSIC", "disc-3"), ("DOCUMENTS", "files"), ("INBOX", "inbox"), ("QR", "qr-code"),
-    ("LINK", "link"), ("DEVICES", "monitor-smartphone"), ("HISTORY", "history"), ("STAR", "star"), ("ADD", "plus"),
-    ("SD", "memory-stick"), ("WIFI_OFF", "wifi-off"), ("POWER", "power"), ("LOCK", "lock"), ("DARK", "moon"),
-    ("CONTRAST", "contrast"), ("AUDIOFILE", "file-audio"), ("VIDEOFILE", "file-video"), ("SPECIAL", "folder-heart"),
-    ("INSTALL_FILL", "download"), ("SYNC", "repeat"), ("UPLOAD_CLOUD", "cloud-upload"), ("DOWNLOAD_CLOUD", "cloud-download"),
-    ("SELECT_ALL", "box-select"), ("MOVE", "folder-input"), ("APPS", "grid-2x2"), ("OPEN_NEW", "external-link"),
-    ("DONE_ALL", "check-check"), ("SCHEDULE", "clock"), ("BOLT", "zap"), ("EXPAND", "chevron-down"),
+    ("FOLDER", "FolderFilled", "folder-fill"), ("FILE", None, "draft"), ("IMAGE", "Image", "image"), ("VIDEO", "Movie", "movie"),
+    ("AUDIO", "MusicNote", "music_note"), ("APK", None, "apk_document"), ("DOC", "Description", "description"), ("HTML", None, "html"),
+    ("ZIP", None, "folder_zip"), ("PDF", None, "picture_as_pdf"),
+    ("USB", None, "usb"), ("TV", "Tv", "tv"), ("SEARCH", "Search", "search"), ("SORT", "SwapVert", "swap_vert"), ("NEWFOLDER", None, "create_new_folder"),
+    ("BACK", "ArrowBack", "arrow_back"), ("SWAP", "SwapHoriz", "swap_horiz"), ("INSTALL", "InstallMobile", "install_mobile"), ("TUNE", "Palette", "palette"), ("INFO", "Info", "info"),
+    ("HEART", "Favorite", "favorite"), ("SHIELD", "VerifiedUser", "verified_user"), ("CODE", "Code", "code"), ("GLOBE", "Public", "public"), ("CHECK", "Check", "check"),
+    ("COPY", "ContentCopy", "content_copy"), ("CUT", None, "content_cut"), ("PASTE", None, "content_paste"), ("TRASH", "Delete", "delete"), ("EDIT", "Edit", "edit"),
+    ("SHARE", "Share", "share"), ("WIFI", "Wifi", "wifi"), ("REFRESH", "Refresh", "refresh"), ("CLOSE", "Close", "close"), ("MORE", "MoreVert", "more_vert"),
+    ("PLAY", "PlayArrow", "play_arrow-fill"), ("UP", "ArrowUpward", "arrow_upward"), ("HOME", "Home", "home"), ("SELECT", None, "checklist"), ("STOP", None, "stop-fill"),
+    ("UPLOAD", "Upload", "upload"), ("CHEVRON", "ChevronRight", "chevron_right"), ("PAUSE", None, "pause-fill"), ("PREV", None, "skip_previous-fill"), ("NEXT", "SkipNext", "skip_next-fill"),
+    ("WARN", "Warning", "warning"), ("CHECKED", "CheckCircleFilled", "check_circle-fill"), ("ERROR", "ErrorOutline", "error"), ("EYE", "Visibility", "visibility"), ("EYE_OFF", "VisibilityOff", "visibility_off"),
+    ("STORAGE", None, "hard_drive"), ("FOLDER_OPEN", "FolderOpen", "folder_open"), ("CPU", "Memory", "memory"), ("PACKAGE", "Package2", "package_2"),
+    ("GRID", "GridView", "grid_view"), ("LIST", None, "view_list"), ("GEAR", "Settings", "settings"),
+    ("FOLDER_LINE", "Folder", "folder"), ("DOWNLOADS", "Download", "download"), ("PICTURES", None, "photo_library"), ("MOVIES", "Movie", "movie"),
+    ("MUSIC", None, "album"), ("DOCUMENTS", "Description", "description"), ("INBOX", None, "inbox"), ("QR", "QrCode2", "qr_code_2"),
+    ("LINK", "Link", "link"), ("DEVICES", None, "devices"), ("HISTORY", "History", "history"), ("STAR", "Star", "star"), ("ADD", "Add", "add"),
+    ("SD", None, "sd_card"), ("WIFI_OFF", "WifiOff", "wifi_off"), ("POWER", None, "power_settings_new"), ("LOCK", "Lock", "lock"), ("DARK", "DarkMode", "dark_mode"),
+    ("CONTRAST", "Contrast", "contrast"), ("AUDIOFILE", None, "audio_file"), ("VIDEOFILE", None, "video_file"), ("SPECIAL", None, "folder_special"),
+    ("INSTALL_FILL", "InstallMobile", "install_mobile"), ("SYNC", None, "repeat"), ("UPLOAD_CLOUD", None, "cloud_upload"),
+    ("DOWNLOAD_CLOUD", None, "cloud_download"), ("SELECT_ALL", None, "select_all"), ("MOVE", None, "drive_file_move"), ("APPS", "Apps", "apps"),
+    ("OPEN_NEW", "OpenInNew", "open_in_new"), ("DONE_ALL", "DoneAll", "done_all"), ("SCHEDULE", "Schedule", "schedule"), ("BOLT", "Bolt", "bolt"),
+    ("EXPAND", "ExpandMore", "keyboard_arrow_down"),
 ]
 
 TOK = re.compile(r"([MmLlHhVvCcSsQqTtAaZz])|(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)")
@@ -161,53 +164,35 @@ def encode(ls):
 
 
 
-def f(el, k, d=0.0):
-    return float(el.get(k, d))
+def orion_paths(checkout):
+    """name -> path data for every 960 unit glyph in Orion's generated Symbols.kt."""
+    src = open(os.path.join(checkout, "app/src/main/java/com/orion/store/ui/Symbols.kt"), encoding="utf-8").read()
+    return dict(re.findall(r'val (\w+) get\(\) = s\("\w+", "([^"]+)"', src))
 
 
-def prim_path(el):
-    """SVG primitive -> path data string."""
-    t = el.tag.split("}")[1]
-    if el.get("transform"): raise ValueError("transform not supported")
-    if t == "path": return el.get("d")
-    if t == "line": return "M%g %gL%g %g" % (f(el, "x1"), f(el, "y1"), f(el, "x2"), f(el, "y2"))
-    if t in ("polyline", "polygon"):
-        n = [float(v) for v in re.findall(r"-?[\d.]+", el.get("points"))]
-        d = "M%g %g" % (n[0], n[1]) + "".join("L%g %g" % (n[j], n[j + 1]) for j in range(2, len(n), 2))
-        return d + ("Z" if t == "polygon" else "")
-    if t in ("circle", "ellipse"):
-        cx, cy = f(el, "cx"), f(el, "cy"); rx = f(el, "r") if t == "circle" else f(el, "rx"); ry = rx if t == "circle" else f(el, "ry")
-        return "M%g %gA%g %g 0 1 0 %g %gA%g %g 0 1 0 %g %gZ" % (cx - rx, cy, rx, ry, cx + rx, cy, rx, ry, cx - rx, cy)
-    if t == "rect":
-        x, y, w, h = f(el, "x"), f(el, "y"), f(el, "width"), f(el, "height")
-        rx = f(el, "rx", el.get("ry", 0)); ry = f(el, "ry", rx)
-        if not rx and not ry: return "M%g %gH%gV%gH%gZ" % (x, y, x + w, y + h, x)
-        return ("M%g %gH%gA%g %g 0 0 1 %g %gV%gA%g %g 0 0 1 %g %gH%gA%g %g 0 0 1 %g %gV%gA%g %g 0 0 1 %g %gZ" %
-                (x + rx, y, x + w - rx, rx, ry, x + w, y + ry, y + h - ry, rx, ry, x + w - rx, y + h, x + rx, rx, ry, x, y + h - ry, y + ry, rx, ry, x + rx, y))
-    raise ValueError("unsupported element " + t)
-
-
-def layers(svgfile):
-    root = ET.parse(svgfile).getroot()
+def layers(d):
+    """Material Symbols live in a "0 -960 960 960" box; move them onto the 0..256 grid."""
     out = []
-    for el in root:
-        for o in parse_path(prim_path(el)):
-            if o[0] == "Z": out.append(o); continue
-            v = o[1:]; pts = []
-            for j in range(0, len(v), 2): pts += [v[j] * 256 / 24, v[j + 1] * 256 / 24]
-            out.append((o[0],) + tuple(pts))
-    return [(255, 1, out)]
+    for o in parse_path(d):
+        if o[0] == "Z": out.append(o); continue
+        v = o[1:]; pts = []
+        for j in range(0, len(v), 2): pts += [v[j] * 256 / 960, (v[j + 1] + 960) * 256 / 960]
+        out.append((o[0],) + tuple(pts))
+    return [(255, 0, out)]
 
 
 def main():
-    src = sys.argv[1]; dst = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), "..", "assets", "icons.bin")
-    blob = struct.pack(">H", len(SPEC))
-    for name, ic in SPEC:
-        blob += encode(layers(os.path.join(src, ic + ".svg")))
+    orion = orion_paths(sys.argv[1]); npm = sys.argv[2]
+    dst = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(__file__), "..", "assets", "icons.bin")
+    blob = struct.pack(">H", len(SPEC)); n_orion = 0
+    for name, sym, file in SPEC:
+        if sym:
+            d = orion[sym]; n_orion += 1
+        else:
+            d = ET.parse(os.path.join(npm, file + ".svg")).getroot()[0].get("d")
+        blob += encode(layers(d))
     open(dst, "wb").write(blob)
-    print("icons:", len(SPEC), "bytes:", len(blob), "->", dst)
-    for i, (name, ic) in enumerate(SPEC): print("%s=%d" % (name, i), end=", ")
-    print()
+    print("icons: %d (%d from Orion) bytes: %d -> %s" % (len(SPEC), n_orion, len(blob), dst))
 
 
 if __name__ == "__main__":

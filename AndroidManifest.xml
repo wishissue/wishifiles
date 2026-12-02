@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.wishy.files" android:versionCode="7" android:versionName="1.4.0">
+    package="org.wishy.files">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <uses-feature android:name="android.software.leanback" android:required="false"/>
@@ -13,9 +13,9 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
-    <application android:label="Wishi Files" android:icon="@drawable/ic_launcher" android:banner="@drawable/banner"
+    <application android:label="Wishi Files" android:icon="@mipmap/ic_launcher" android:banner="@drawable/banner"
         android:allowBackup="false" android:largeHeap="false" android:restoreAnyVersion="true"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        android:theme="@style/App">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboard|keyboardHidden|uiMode|screenLayout|smallestScreenSize|navigation">
             <intent-filter>

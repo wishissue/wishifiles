@@ -21,7 +21,7 @@ public class TransferScreen extends Screen {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         QrView(android.content.Context c) { super(c); }
         @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), rad = UI.dp(24);
+            float w = getWidth(), rad = UI.dp(20);
             if (q == null) {
                 // nothing to scan: a calm placeholder instead of a blank white square
                 p.setColor(Theme.alpha(Theme.c(Theme.ON_PC), 0.08f));
@@ -43,22 +43,24 @@ public class TransferScreen extends Screen {
     @Override View build() {
         final boolean narrow = Tiles.narrow();
         int g = UI.grow();
-        int qs = narrow ? Math.max(180, Math.min(280, (int) Theme.wDp() - 150)) : (int) Math.min(290, Math.max(210, Theme.hDp() - 230));
+        int qs = narrow ? Math.max(180, Math.min(280, (int) Theme.wDp() - 150))
+                : Fit.transferQr(Theme.hDp(), Theme.padY() / (Theme.density * Theme.scale));
 
         // hero: the QR code, what state we are in, and the address
         LinearLayout hero = UI.vbox(); hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        hero.setPadding(UI.dp(18), UI.dp(18), UI.dp(18), UI.dp(18));
-        hero.setBackground(UI.rr(Theme.c(Theme.PC), 34));
+        hero.setPadding(UI.dp(20), UI.dp(20), UI.dp(20), UI.dp(20));
+        hero.setBackground(UI.rr(Theme.c(Theme.PC), 28));
         qr = new QrView(a);
         hero.addView(qr, new LinearLayout.LayoutParams(UI.dp(qs), UI.dp(qs)));
         LinearLayout sr = UI.hbox(); sr.setPadding(0, UI.dp(16), 0, 0);
         dot = new View(a); dot.setBackground(UI.rr(Theme.c(Theme.ERR), 8));
-        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(UI.dp(11), UI.dp(11)); dl.rightMargin = UI.dp(10);
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(UI.dp(8), UI.dp(8)); dl.rightMargin = UI.dp(8);
         sr.addView(dot, dl);
-        status = UI.tv("", 18, true, Theme.c(Theme.ON_PC)); status.setSingleLine(true);
+        status = UI.tv("", 16, true, Theme.c(Theme.ON_PC)); status.setMaxLines(2); status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setMaxWidth(UI.dp(qs - 16));
         sr.addView(status);
         hero.addView(sr);
-        urlTv = UI.tv("", 13.5f, false, Theme.alpha(Theme.c(Theme.ON_PC), 0.8f)); urlTv.setGravity(Gravity.CENTER); urlTv.setPadding(0, UI.dp(4), 0, 0); urlTv.setMaxWidth(UI.dp(qs));
+        urlTv = UI.tv("", 14, false, Theme.c(Theme.ON_PC)); urlTv.setGravity(Gravity.CENTER); urlTv.setPadding(0, UI.dp(4), 0, 0); urlTv.setMaxWidth(UI.dp(qs));
         hero.addView(urlTv);
 
         // actions, laid out like quick settings: the main switch is the big one
@@ -152,8 +154,8 @@ public class TransferScreen extends Screen {
             if (on && ip != null) { String u = url(); qr.q = Qr.encode(u); urlTv.setText("http://" + ip + ":" + SERVER.port); status.setText("Scan to connect"); }
             else { qr.q = null; qr.placeholder = ip == null ? Icons.WIFI_OFF : Icons.POWER; urlTv.setText(""); status.setText(ip == null ? "No network" : stopReason != null ? stopReason : "Off"); }
             qr.invalidate();
-            qr.setAlpha(0f); qr.setScaleX(0.9f); qr.setScaleY(0.9f);
-            qr.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(UI.EASE).start();
+            qr.setAlpha(0f); qr.setScaleX(0.95f); qr.setScaleY(0.95f);
+            qr.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(UI.SLOW).setInterpolator(UI.EASE).start();
             dot.setBackground(UI.rr(on && ip != null ? Theme.c(Theme.P) : Theme.c(Theme.ERR), 8));
             pulse(on && ip != null);
         }
@@ -167,16 +169,16 @@ public class TransferScreen extends Screen {
         if (!on) { shBox.removeAllViews(); sigSh = ""; return; }
         for (TransferServer.Upload u : SERVER.uploads()) {
             if (u.done && System.currentTimeMillis() - u.touched > 20000) continue;
-            LinearLayout b = UI.vbox(); b.setPadding(UI.dp(18), UI.dp(14), UI.dp(18), UI.dp(16)); b.setBackground(UI.rr(Theme.c(Theme.CONT), 24));
+            LinearLayout b = UI.vbox(); b.setPadding(UI.dp(16), UI.dp(16), UI.dp(16), UI.dp(16)); b.setBackground(UI.rr(Theme.c(Theme.CONT), 20));
             int pct = u.size == 0 ? 100 : (int) (u.received * 100 / u.size);
             LinearLayout top = UI.hbox();
-            top.addView(UI.iconTile(u.done ? Icons.CHECKED : Icons.UPLOAD, 38, u.done ? Theme.c(Theme.P) : Theme.c(Theme.PC), u.done ? Theme.c(Theme.ON_P) : Theme.c(Theme.ON_PC)));
-            LinearLayout nm = UI.vbox(); nm.setPadding(UI.dp(12), 0, 0, 0);
+            top.addView(UI.iconTile(u.done ? Icons.CHECK : Icons.UPLOAD, 40, u.done ? Theme.c(Theme.P) : Theme.c(Theme.PC), u.done ? Theme.c(Theme.ON_P) : Theme.c(Theme.ON_PC)));
+            LinearLayout nm = UI.vbox(); nm.setPadding(UI.dp(16), 0, 0, 0);
             TextView n = UI.tv((u.finalName != null ? u.finalName : u.name), 15, true, Theme.c(Theme.ON_SURF)); n.setSingleLine(true); n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE); nm.addView(n);
             TextView m = UI.tv((u.done ? "Received  \u00b7  " : "Receiving  \u00b7  ") + UI.size(u.received) + " of " + UI.size(u.size) + "  (" + pct + "%)", 12.5f, false, Theme.c(Theme.ON_SV)); m.setPadding(0, UI.dp(2), 0, 0); nm.addView(m);
             top.addView(nm, new LinearLayout.LayoutParams(0, -2, 1f)); b.addView(top);
             UI.Meter bar = new UI.Meter(a); bar.set(pct / 100f);
-            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, UI.dp(6)); bl.topMargin = UI.dp(12); b.addView(bar, bl);
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, UI.dp(4)); bl.topMargin = UI.dp(12); b.addView(bar, bl);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = UI.dp(8); upBox.addView(b, lp);
         }
         StringBuilder g = new StringBuilder(); for (TransferServer.Shared x : TransferServer.SHARED) g.append(x.id);
@@ -184,10 +186,10 @@ public class TransferScreen extends Screen {
             sigSh = g.toString(); shBox.removeAllViews();
             if (!TransferServer.SHARED.isEmpty()) {
                 shBox.addView(UI.section("Shared"));
-                for (final TransferServer.Shared x : TransferServer.SHARED) {
-                    LinearLayout row = UI.rowPlain(Icons.SHARE, x.file.getName(), UI.size(x.file.length()), UI.trail(Icons.CLOSE, Theme.c(Theme.ON_SV)), new UI.Act() { @Override public void run() { TransferServer.SHARED.remove(x); sigSh = ""; update(); } });
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = UI.dp(8); shBox.addView(row, lp);
-                }
+                ArrayList<View> rows = new ArrayList<View>();
+                for (final TransferServer.Shared x : TransferServer.SHARED)
+                    rows.add(UI.rowPlain(Icons.SHARE, x.file.getName(), UI.size(x.file.length()), UI.trail(Icons.CLOSE, Theme.c(Theme.ON_SV)), new UI.Act() { @Override public void run() { TransferServer.SHARED.remove(x); sigSh = ""; update(); } }));
+                UI.group(shBox, rows);
             }
         }
     }

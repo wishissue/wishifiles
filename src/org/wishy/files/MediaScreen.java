@@ -37,15 +37,20 @@ public class MediaScreen extends Screen {
         }
     }
 
-    /** Progress bar you can also drag with a finger / mouse. */
+    /** Material 3 slider (also draggable with a finger or mouse): thick split track and a narrow handle. Uses the dark scheme over video. */
     final class Bar extends View {
         float frac; final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); boolean drag;
         Bar(Context c) { super(c); }
         @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), cy = getHeight() / 2f, th = UI.dp(6), r = th / 2f;
-            p.setColor(0x44FFFFFF); c.drawRoundRect(new RectF(0, cy - r, w, cy + r), r, r, p);
-            p.setColor(Theme.c(Theme.P)); c.drawRoundRect(new RectF(0, cy - r, Math.max(th, w * frac), cy + r), r, r, p);
-            p.setColor(0xFFFFFFFF); c.drawCircle(Math.max(r, Math.min(w - r, w * frac)), cy, drag ? UI.dp(10) : UI.dp(7.5f), p);
+            float w = getWidth(), cy = getHeight() / 2f, th = UI.dp(16), r = th / 2f, hw = UI.dp(drag ? 2 : 4), hh = UI.dp(32), gap = UI.dp(6);
+            float x = Math.max(hw / 2f, Math.min(w - hw / 2f, w * frac));
+            float left = x - hw / 2f - gap, right = x + hw / 2f + gap;
+            p.setColor(Theme.col(Theme.pal, 0, Theme.SC));
+            if (right < w) c.drawRoundRect(new RectF(right, cy - r, w, cy + r), r, r, p);
+            if (w - right > th) { p.setColor(Theme.col(Theme.pal, 0, Theme.P)); c.drawCircle(w - r, cy, UI.dp(2), p); }
+            p.setColor(Theme.col(Theme.pal, 0, Theme.P));
+            if (left > 0) c.drawRoundRect(new RectF(0, cy - r, left, cy + r), r, r, p);
+            c.drawRoundRect(new RectF(x - hw / 2f, cy - hh / 2f, x + hw / 2f, cy + hh / 2f), hw / 2f, hw / 2f, p);
         }
         @Override public boolean onTouchEvent(MotionEvent e) {
             if (dur <= 0) return true;
@@ -67,7 +72,8 @@ public class MediaScreen extends Screen {
 
         if (audio) {
             LinearLayout art = UI.vbox(); art.setGravity(Gravity.CENTER);
-            art.addView(UI.iconTile(Icons.AUDIO, 150, Theme.c(Theme.PC), Theme.c(Theme.ON_PC)));
+            int as = (int) Math.min(176, Theme.hDp() * 0.32f);   // stays between the two bars on a short screen
+            art.addView(UI.shapeTile(M3Shapes.COOKIE12, Icons.AUDIO, as, Theme.c(Theme.PC), Theme.c(Theme.ON_PC)));
             root.addView(art, new FrameLayout.LayoutParams(-1, -1));
         }
         vv = new VideoView(a);
@@ -92,24 +98,24 @@ public class MediaScreen extends Screen {
         root.addView(flash, new FrameLayout.LayoutParams(UI.dp(120), UI.dp(120), Gravity.CENTER));
 
         top = UI.hbox();
-        top.setPadding(Theme.padX(), Theme.padY(), Theme.padX(), UI.dp(28));
-        top.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xCC000000, 0x00000000}));
-        View back = UI.chip(Icons.BACK, "Back", false, new UI.Act() { @Override public void run() { a.pop(); } });
+        top.setPadding(Theme.padX(), Theme.padY(), Theme.padX(), UI.dp(12));
+        top.setBackgroundColor(ImageScreen.SCRIM);
+        View back = UI.iconButton(Icons.BACK, 0x00000000, 0xFFFFFFFF, new UI.Act() { @Override public void run() { a.pop(); } });
         back.setFocusable(false); top.addView(back);
-        LinearLayout tl = UI.vbox(); tl.setPadding(UI.dp(18), 0, UI.dp(12), 0);
-        title = UI.tv("", 18, true, 0xFFFFFFFF); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        LinearLayout tl = UI.vbox(); tl.setPadding(UI.dp(12), 0, UI.dp(12), 0);
+        title = UI.tv("", 22, false, 0xFFFFFFFF); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         count = UI.tv("", 13, false, 0xFFC9C9CF); count.setPadding(0, UI.dp(3), 0, 0);
         tl.addView(title); tl.addView(count);
         top.addView(tl, new LinearLayout.LayoutParams(0, -2, 1f));
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         bottom = UI.vbox();
-        bottom.setPadding(Theme.padX(), UI.dp(40), Theme.padX(), Theme.padY());
-        bottom.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xDD000000, 0x00000000}));
+        bottom.setPadding(Theme.padX(), UI.dp(12), Theme.padX(), Theme.padY());
+        bottom.setBackgroundColor(ImageScreen.SCRIM);
         LinearLayout row = UI.hbox();
-        glyph = new Glyph(a); glyph.setBackground(UI.rr(0x33FFFFFF, 26));
+        glyph = new Glyph(a); glyph.color = Theme.col(Theme.pal, 0, Theme.ON_P); glyph.setBackground(UI.rr(Theme.col(Theme.pal, 0, Theme.P), 20));
         glyph.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { toggle(); } });
-        row.addView(glyph, new LinearLayout.LayoutParams(UI.dp(52), UI.dp(52)));
+        row.addView(glyph, new LinearLayout.LayoutParams(UI.dp(56), UI.dp(56)));
         cur = UI.tv("0:00", 14, true, 0xFFFFFFFF); cur.setPadding(UI.dp(16), 0, UI.dp(12), 0);
         row.addView(cur);
         bar = new Bar(a);
@@ -165,11 +171,11 @@ public class MediaScreen extends Screen {
         h.removeCallbacks(hide);
         if (show) {
             top.setVisibility(View.VISIBLE); bottom.setVisibility(View.VISIBLE);
-            top.animate().alpha(1f).setDuration(180).start(); bottom.animate().alpha(1f).setDuration(180).start();
+            top.animate().alpha(1f).setDuration(UI.MEDIUM).start(); bottom.animate().alpha(1f).setDuration(UI.MEDIUM).start();
             if (vv != null && vv.isPlaying()) h.postDelayed(hide, 3500);
         } else {
-            top.animate().alpha(0f).setDuration(260).withEndAction(new Runnable() { @Override public void run() { if (top.getAlpha() == 0f) { top.setVisibility(View.INVISIBLE); bottom.setVisibility(View.INVISIBLE); } } }).start();
-            bottom.animate().alpha(0f).setDuration(260).start();
+            top.animate().alpha(0f).setDuration(UI.SLOW).withEndAction(new Runnable() { @Override public void run() { if (top.getAlpha() == 0f) { top.setVisibility(View.INVISIBLE); bottom.setVisibility(View.INVISIBLE); } } }).start();
+            bottom.animate().alpha(0f).setDuration(UI.SLOW).start();
         }
     }
 
@@ -180,8 +186,8 @@ public class MediaScreen extends Screen {
         else { vv.start(); wantPlay = true; }
         glyph.playing = vv.isPlaying(); glyph.invalidate();
         flash.playing = !vv.isPlaying(); flash.invalidate();
-        flash.setScaleX(0.7f); flash.setScaleY(0.7f); flash.setAlpha(1f);
-        flash.animate().alpha(0f).scaleX(1.3f).scaleY(1.3f).setDuration(460).setInterpolator(UI.EASE).start();
+        flash.setScaleX(0.85f); flash.setScaleY(0.85f); flash.setAlpha(1f);
+        flash.animate().alpha(0f).scaleX(1.1f).scaleY(1.1f).setDuration(2 * UI.SLOW).setInterpolator(UI.EASE).start();
         chrome(true);
     }
 
